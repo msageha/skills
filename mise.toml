@@ -1,5 +1,6 @@
 # ツールのバージョンは Renovate (mise manager) が bump する。latest 指定にしない。
-# checksum の再解決は mise-lock.yaml (週次) が行う。
+# checksum の再解決は mise-lock.yaml (週次) が行う。Renovate の lockFileMaintenance は使わない:
+# 猶予期間を判定できないまま、版を固定しない指定の tool を mise lock --bump で上げるため。
 # ローカルだけの値は mise.local.toml (git 管理外) を併置して上書きできる。
 [tools]
 prek = "0.5.11"
@@ -39,6 +40,7 @@ postinstall = "prek install"
 
 [settings]
 lockfile = true
-# 版を固定しない指定 (node = "26"、python = "3.14" 等) の tool を lockFileMaintenance の mise lock --bump が上げるとき、
-# 公開から 7 日未満の版を選ばない。Renovate は lockFileMaintenance の猶予期間を判定できないので、mise に守らせる
+# 版を固定しない指定 (node = "26" 等) を mise-lock.yaml やローカルの mise が解決するとき、Renovate の minimumReleaseAge に揃えて
+# 公開から 7 日未満の版を選ばない (公開日時を返さない backend の版は除外されない)。
+# Renovate は既定で mise を safe mode (MISE_SAFE=1) で動かし、safe mode は project の [settings] を読まないので、Renovate が上げる版には効かない
 minimum_release_age = "7d"
