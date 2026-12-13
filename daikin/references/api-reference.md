@@ -8,8 +8,8 @@ only allowlisted LAN client IPs and rejects requests whose `Origin` header
 names another site (`403` otherwise). Interactive docs:
 `https://daikin.msageha.net/docs`.
 
-This file holds what the OpenAPI document doesn't say: errors, the values the
-MCK706A actually accepts, how the two operation sides interact, and the raw
+This file holds what the OpenAPI document doesn't say: errors, how to find
+the values the unit accepts, how the two operation sides interact, and the raw
 dsiot layer. Read field-level schemas from the OpenAPI document.
 
 ## Request / response schemas
@@ -28,7 +28,7 @@ curl -sf "https://daikin.msageha.net/openapi.json" | jq -er '.paths | to_entries
 curl -sf "https://daikin.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method get --arg path /api/status
 ```
 
-Every `/status` and `/info` field is nullable: a value the unit didn't return
+Every `/info` field, and every `/status` field but `choices`, is nullable: a value the unit didn't return
 is `null`.
 
 ## Errors
@@ -38,7 +38,7 @@ The OpenAPI document lists only `200` / `422`; the server also returns:
 | Status | Meaning                                                                                                                                                                                     |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                                                                 |
-| 409    | Value not supported by the unit, or not selectable in the current state (`DaikinUnsupportedError`); nothing is written                                                                      |
+| 409    | Value not accepted by the write target (the side or course; not in `choices` of `/status`) (`DaikinUnsupportedError`); nothing is written                                                   |
 | 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value)                                                                                      |
 | 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address) |
 | 504    | Unit unreachable on the LAN (`DaikinConnectionError`)                                                                                                                                       |
@@ -51,20 +51,25 @@ The control endpoints echo the value set (`{"power": true}`,
 `GET /health` returns `{"status": "ok", "host": <unit URL>}` without touching
 the unit.
 
-## Values the MCK706A accepts
+## Values the unit accepts
 
 The OpenAPI enums list every value the dsiot protocol defines (in wire order,
-0-based); the MCK706A supports only part of them:
+0-based); the unit accepts only part of them, and `choices` in `GET /status`
+lists that part per write target. The lists come from the bitmask the unit
+advertises for each property (`md.mx`), which the server also checks before
+writing:
 
-| Field            | MCK706A                                                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| course           | `smart` `manual` `auto_fan` `econo` `pollen` `moist` `circulator`; `moist` only while humidifying                          |
-| fan_speed        | `quiet` `low` `standard` `turbo` (no `high`); only takes effect while `course` is `manual`                                 |
-| humidity_setting | `low` `standard` `high`; automatic (not settable, `null` in `/status`) while the humidify-side course is `smart` / `moist` |
+| `choices` for the target                | Write                                      |
+| --------------------------------------- | ------------------------------------------ |
+| value listed                            | Written                                    |
+| value not listed                        | `409`, nothing written                     |
+| course missing from `humidity_settings` | `409` (the course has no humidity setting) |
+| `null` (mask missing or unreadable)     | `502`, nothing written; don't write it     |
 
-Before writing, the server checks the value against the bitmask the unit
-advertises for the property (`md.mx`) and returns `409` when it isn't
-supported. `POST /humidify` returns `409` if the unit can't humidify.
+On the MCK706A the courses without a humidity setting are `smart` and
+`moist`, where the unit decides the humidity. `fan_speed` only takes effect
+while `course` is `manual`. `POST /humidify` returns `409` if the unit can't
+humidify.
 
 Semantics come from the official DAIKIN Smart App's air-purifier definitions
 and were checked on the real unit (FW `3_15_0`, `api_ver 2_2`): `power`,
@@ -76,17 +81,23 @@ have no known unit.
 ## Purify side and humidify side
 
 The unit keeps separate course / fan-speed settings for the purify side and the
-humidify side; `humidify` decides which side `POST /course` and
-`POST /fan-speed` write, and `/status` reports. On the MCK706A a change on one
-side is mirrored to the other a few seconds later.
+humidify side. The `humidify` field of `POST /course` and `POST /fan-speed`
+picks the side they write; `/status` reports the current side (its
+`humidify`). On the MCK706A a change on one side is mirrored to the other a
+few seconds later.
 
-`POST /humidity-setting` writes to the humidify-side course, even while
-`humidify` is `false` (it applies once humidifying starts). After changing the
-course while purifying only, wait until the humidify side has synced before
-setting the humidity — otherwise it goes to the previous course or `409`.
-`/status` can't show this while purifying only (`course` is then the purify
-side); read `e_1002/e_3007/p_03` in `GET /tree` (its `value` is the course
-index in wire order).
+`POST /humidity-setting` writes to the course named in `course` (default the
+humidify-side course), even while `humidify` is `false`; it applies once
+humidifying with that course. While purifying only, `/status.course` is the
+purify-side course, and the humidify side follows a course change a few
+seconds later: read the humidify-side course from `GET /tree`.
+
+`/status` shows only the current side's `course` / `fan_speed` and the
+humidify-side course's `humidity_setting`. To read back another target, read
+its property in `GET /tree` (paths below). For `course`, `fan_speed` and
+`humidity_setting`, a leaf's `value` is the index into the OpenAPI enum
+(`Course`, `FanSpeed`, `HumiditySetting`), e.g. `."e_1002/e_3007/p_03".value`
+is the humidify-side course.
 
 ## Raw dsiot layer (`/tree`, `/read`, `/write`)
 
@@ -162,5 +173,6 @@ Read back afterwards. To find out what a property does, read it (`/tree`, `/read
 `/status` can't decode (e.g. `01` to the changeover property, or a course
 index ≥ 11) leaves `GET /status` returning 502 until a supported value is
 restored — with the setter that writes that property where one does
-(`/humidify` for the changeover; `/course` / `/fan-speed` for the current
-side), otherwise with another `/write` (e.g. the side not currently active).
+(`/humidify` for the changeover; `/course` / `/fan-speed` with `humidify` for
+either side; `/humidity-setting` with `course`), otherwise with another
+`/write`.

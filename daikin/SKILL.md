@@ -34,13 +34,20 @@ means one of these, not an API error.
   purify, `false` purify only), `POST /course` (`{"course": "<name>"}`),
   `POST /fan-speed` (`{"fan_speed": "<name>"}`, only takes effect while
   `course` is `manual`) and `POST /humidity-setting`
-  (`{"humidity_setting": "<name>"}`, applies to the humidify-side course).
-- A value the unit can't take right now returns `409` and nothing is written.
-  MCK706A: courses `smart` `manual` `auto_fan` `econo` `pollen` `circulator`
-  (`moist` only while humidifying); fan speeds `quiet` `low` `standard`
-  `turbo` (no `high`); humidity settings `low` `standard` `high`, automatic
-  (409) while the humidify-side course is `smart` or `moist`. When unsure,
-  read `GET /status` first.
+  (`{"humidity_setting": "<name>"}`).
+- Name the write target in every `/course` and `/fan-speed` request
+  (`"humidify": <bool>`, the side: the current one is `/status.humidify`) and
+  `/humidity-setting` request (`"course": "<course>"`: the humidify-side
+  course is `/status.course` while humidifying; while purifying only, read it
+  from `GET /tree` as api-reference describes). Without them the server picks
+  the target when the write arrives, which can differ from the one checked.
+- Take the value from `choices` in `GET /status` for that target:
+  `courses.<side>`, `fan_speeds.<side>` (`purify` / `humidify`) or
+  `humidity_settings.<course>`. A value not listed returns `409` and nothing
+  is written. A course missing from `humidity_settings` has no humidity
+  setting (on the MCK706A `smart` and `moist`, where the unit decides the
+  humidity). A `null` list means the unit didn't report the supported
+  values: don't write that target (the server answers `502`).
 - `POST /write` is a raw dsiot property write (`confirm: true` required,
   otherwise 422) and can change arbitrary unit settings — confirm with the
   user and prefer the purpose-built endpoints.
@@ -57,11 +64,6 @@ means one of these, not an API error.
   and write only a change the user asked for.
 - `POST /read` and `GET /tree` are read-only and safe; `POST /read` returns
   per-address dsiot errors inside a 200, so check each `rsc`.
-- After `POST /course` while purifying only, wait until the humidify side
-  has synced (a few seconds; check `e_1002/e_3007/p_03` in `GET /tree`, since
-  `/status.course` shows the purify side then) before
-  `POST /humidity-setting`; otherwise it writes to the previous course or
-  returns 409.
 - Send requests as commands.md does, with `curl -sSf` under
   `set -o pipefail`. A failed connection or an HTTP status of 400 or above
   then exits non-zero and prints the error to stderr instead of the body, so
@@ -72,11 +74,11 @@ means one of these, not an API error.
   (api-reference) rather than resending it to read the error. After
   a 5xx, a timeout or a dropped connection the write may have taken effect:
   read the state before resending.
-- Report a write as done only after reading the new state back: `GET /status`
-  for the purpose-built controls (`fan_speed` shows the effect only while
-  `course` is `manual`; `humidity_setting` is `null` while it is automatic),
-  and the property in `GET /tree` or `POST /read` after `POST /write`.
-- Errors: `409` unsupported value / not selectable in the current state,
+- Report a write as done only after reading the new state back. `GET /status`
+  shows the current side's `course` / `fan_speed` and the humidify-side
+  course's `humidity_setting`; read any other target, and the property after
+  `POST /write`, in `GET /tree` (paths in api-reference) or `POST /read`.
+- Errors: `409` value not accepted by the write target (not in `choices`),
   `422` request validation (including a missing `confirm`), `502` unit
   returned an error or an undecodable value (`detail` + dsiot `rsc`; `200x`
   is success; a write may already have taken effect — re-read state before
