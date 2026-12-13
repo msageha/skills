@@ -35,9 +35,9 @@ curl -sf "https://deco-api.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scr
 Most `GET` endpoints return the decrypted router response as-is (untyped in
 the OpenAPI document; fields can vary by firmware). Model-backed responses
 (`/devices`, `/clients`, `/network/performance`, `/network/mac-clone`,
-`/wireless/power`, `/device/*`, `/cloud/device-info`, `/system/firmware`, and
-the `decos` items of `/dashboard`) have the documented fields, all nullable,
-and keep unknown router fields. `/dashboard` itself is an aggregate with
+`/wireless`, `/wireless/power`, `/device/*`, `/cloud/device-info`,
+`/system/firmware`, and the `decos` items of `/dashboard`) have the
+documented fields, all nullable, and keep unknown router fields. `/dashboard` itself is an aggregate with
 exactly its documented fields (`internet_online`, `deco_count`,
 `online_clients` and `decos` always set): a field missing there may still be
 in the full router response (`/network/wan`, `/devices`, …).
@@ -54,6 +54,8 @@ Units and meanings the schemas don't state:
   speed. `/device/speedtest` speeds are kbps too; `last_speed_test_time` is
   Unix seconds.
 - `cpu_usage` / `mem_usage`: 0..1 ratio.
+- `/dashboard` `wan_ipv4`: a WAN address alone does not mean the internet is
+  reachable; `internet_online` is the router's own check.
 - `/system/firmware`: a node whose `need_to_upgrade` or `software_ver` is
   `null` is unknown, not up to date.
 - `/devices` `nickname` / `custom_nickname` and `/clients` `name` are decoded
@@ -66,14 +68,15 @@ Units and meanings the schemas don't state:
 Two paths, each with its own session and its own server-side lock (requests on
 one path queue up):
 
-- luci — the web UI's encrypted JSON API. Backs the typed `GET` endpoints,
-  `/login`, `/logout`, `/reboot`, `/raw` and `/luci/...`. Login is lazy;
+- luci — the web UI's encrypted JSON API. Backs the typed `GET` endpoints
+  (`GET /wireless` reads TMP too), `/login`, `/logout`, `/reboot`, `/raw`
+  and `/luci/...`. Login is lazy;
   on 401/403, a login page or an empty `{"data": ""}` (another client such as
   the web UI took the session) it re-logs in and resends once.
 - TMP — the Deco app's protocol (TLS on port 30001, SPAKE2+ login with the
-  owner's TP-Link ID). Backs `POST /wireless`, `POST /wireless/config` and
-  `/app/...`. Connected on first use and reconnected on the next call if
-  dropped. After a write the router may close the TMP port while applying it;
+  owner's TP-Link ID). Backs `/wireless` (the security fields of `GET`),
+  `POST /wireless/config` and `/app/...`. Connected on first use and
+  reconnected on the next call if dropped. After a write the router may close the TMP port while applying it;
   requests in that window, or right after the router drops the session, get
   `504` and are not resent.
 
@@ -95,12 +98,12 @@ one path queue up):
 
 ## Wi-Fi
 
-- `GET /wireless` returns `ssid` and `password` base64-encoded — decode `ssid`
-  with `@base64d` (jq) when showing it. `password` is a secret: select fields
-  so it never reaches your output; a user who wants to see it runs the command
-  themselves. With
-  an automatic channel it reports the channel in use, which may differ from
-  what was written.
+- `GET /wireless` returns `ssid` and `password` in plain text. `password` is a
+  secret: select fields so it never reaches your output; a user who wants to
+  see it runs the command themselves. The security fields of each band's
+  `host` / `guest` come from the Deco app's path, so this read fails like
+  `/app/...` when TMP is unavailable. With an automatic channel it reports the
+  channel in use, which may differ from what was written.
 - Writes (`POST /wireless`, `POST /wireless/config`) go over TMP and briefly
   disconnect clients on that band: read the band's current settings first and
   confirm with current → new (for a password, only that it changes). Name the
@@ -114,9 +117,9 @@ one path queue up):
   on this unit is unconfigured with `encryption_mode: owe` (no password), so
   enabling it can broadcast a passwordless guest SSID.
 - In `POST /wireless/config`, `channel` / `channel_width` / `mode` apply to the
-  whole band whatever `network` is. Current guest-only values
-  (`host_isolation`, `access_duration`, `bandwidth_limit`) come from
-  `POST /app/wireless/wlan/read`. `null` values in `settings` are dropped
+  whole band whatever `network` is. Of the guest-only values,
+  `host_isolation` is in `GET /wireless`; `access_duration` and
+  `bandwidth_limit` come from `POST /app/wireless/wlan/read`. `null` values in `settings` are dropped
   (they don't clear anything), so `settings` needs at least one non-null
   field, and so does `bandwidth_limit` (`{}` → 422). Only
   `updated.<band>.<network>.password` is masked in
