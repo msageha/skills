@@ -77,6 +77,24 @@ means one of these, not an API error.
   client blocking, DHCP reservations, WAN / IPv6 DNS, DDNS, remote management
   and VPN. Guest settings are per band: change and read back every band the
   request covers. Open only the ports and hosts the use needs.
+- DHCP reservations come from a device inventory: `dns-server/inventory/hosts.txt`
+  in the `msageha/local-home-services` repository (one device per line:
+  name, type, IP, MAC; format in its header comment). Each time that
+  repository's services start (`mise run up` / `mise run deploy`), a sync
+  job sets the Deco reservations to match it: reservations missing from it
+  are removed and differing IPs are reset. A sync that fails partway can
+  leave some of its changes applied, so after a failed sync read the
+  reservations back with `getlist`. The same line also gives the device its
+  `<name>.my.home.arpa` DNS name, so for a device that fixes its own IP to
+  the inventory's IP, drop only its reservation by setting the MAC column to
+  `-` instead of deleting the line (a device that gets its IP by DHCP needs
+  the reservation, or its name can point to an old IP). A reservation added,
+  changed or removed through this API lasts only until the next successful
+  sync. When asked to change one, say so and give the inventory line as
+  current → new instead; how to apply an inventory change and check the
+  sync's result is in that repository's `dns-server/README.md` (section
+  機器の台帳). Write through the API only if the user still wants a change
+  that lasts until the next sync (confirming it as above).
 - Any other write the user asked for, with its target settled, runs without
   asking again; confirm once when you chose it yourself or when the request
   doesn't settle the target (which node, band or network). `/luci/...` /

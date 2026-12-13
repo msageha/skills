@@ -1,70 +1,71 @@
 # switch2-control コマンド例
 
-そのまま実行できる `curl` の例。エンドポイントの仕様とマクロ構文は [api-reference.md](api-reference.md) にある。Base URL: `http://172.16.1.108:8765`。入力系の例は、`/status` で `connected: true` を確かめてから送る前提で書いている。例は `curl -sSf` で送るので、接続できないときと HTTP status が 400 以上のときは非ゼロで終わる (入力系は成功すると `202` で `{"queued": ...}` を返す)。
+そのまま実行できる `curl` の例。ほかの endpoint と request / response の schema は [api-reference.md](api-reference.md) (OpenAPI 文書からの引き方と、文書に無い事実) にある。Base URL: `http://172.16.1.106:8000/api`。
 
-## 接続状態の確認
+例は `set -o pipefail` のもとで `curl -sSf` を使う。接続できないときと HTTP status が 400 以上のときは、本文を出さずに stderr にエラーを出して非ゼロで終わる (未接続の `409`、入力の待ちが溢れた `429` を含む)。`/press`・`/stick`・`/macro` は成功すると `202` で `{"macro_id": ...}` を返す。`429` の後は `/status` で `state` が `connected`、`switch_address` が送る前と同じ、`pending_input_seconds` が 60 以下になるのを待って送り直す。タイムアウトなど結果が分からない失敗の後は、送り直す前にユーザーに確かめる (二重入力になりうる)。
+
+## 接続状態
 
 ```bash
-curl -sSf http://172.16.1.108:8765/status
-# => {"controller": "connected", "connected": true, ...}
+set -o pipefail
+curl -sSf "http://172.16.1.106:8000/api/status" | jq '{state, mode, switch_address, player, pending_input_seconds, bluetooth}'
 ```
 
 ## 再接続
 
-接続の復旧を頼まれたときか、頼まれた入力を送るのに要るときに、`connected: false` なら送る。
+接続の復旧を頼まれたときか、頼まれた入力に要るのに `state` が `connected` でないときに、`mode` が `reconnect` なら送る (`pairing` / `stopped` なら、送る前にユーザーに確かめる)。送ると接続の試みと待ち受けを作り直すので、先に 60 秒ほどおいて `/status` を読み直し、SKILL.md の要点に従って送るかを決める (`reconnecting` の最中や、`switch_bonded` が `false` の `connecting` では送らない)。送った後も 15〜60 秒おいてから `/status` を確かめる。
 
 ```bash
-curl -sSf -X POST http://172.16.1.108:8765/reconnect
+set -o pipefail
+curl -sSf -X POST "http://172.16.1.106:8000/api/reconnect" | jq '{state, mode, error}'
 ```
 
-再接続には数秒〜60 秒かかる。15 秒ほどおいてから `/status` を確かめ、まだ `false` なら間隔をおいて再確認する。
+## 入力の例について
+
+以下のブロックは例の並びで、まとめて実行すると全部の入力が Switch 2 に送られる。依頼に合う `curl` を 1 コマンドだけ選んで送る (行の継続 `\` で続く行も含めて 1 コマンド)。送る前に `/status` で `state` が `connected` かを確かめ (報告に使う)、`home` / `HOME` はユーザーが指示したときだけ使う。
+
+## ボタンを押す
 
 ```bash
-curl -sSf http://172.16.1.108:8765/status
+set -o pipefail
+# A を 0.1 秒 (既定) 押す
+curl -sSf -X POST "http://172.16.1.106:8000/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["a"]}'
+# L と R を同時に 2 秒押し続ける
+curl -sSf -X POST "http://172.16.1.106:8000/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["l", "r"], "duration": 2}'
+# 十字キーの上
+curl -sSf -X POST "http://172.16.1.106:8000/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["up"]}'
 ```
 
-## ボタンを押す (0.1 秒押下)
+## スティック
 
 ```bash
-curl -sSf http://172.16.1.108:8765/press/a        # A ボタン
-curl -sSf http://172.16.1.108:8765/press/l+r      # L+R 同時押し (+ で連結)
-curl -sSf http://172.16.1.108:8765/press/zl+zr+a  # 3 つ以上の同時押しも可
-```
-
-## ボタン長押し
-
-```bash
-curl -sSf http://172.16.1.108:8765/hold/b/2       # B を 2 秒長押し
-curl -sSf http://172.16.1.108:8765/hold/l+r/1.5   # 同時長押し
-```
-
-## 十字キー
-
-```bash
-curl -sSf http://172.16.1.108:8765/dpad/up        # up / down / left / right
-```
-
-## スティック (0.3 秒倒す)
-
-```bash
-# /stick/<l|r>/<x>/<y>  x, y は -100〜100 (右・上が正)
-curl -sSf http://172.16.1.108:8765/stick/l/100/0   # 左スティックを右に
-curl -sSf http://172.16.1.108:8765/stick/r/0/-100  # 右スティックを下に
+set -o pipefail
+# 左スティックを右に 0.3 秒 (既定) 倒す
+curl -sSf -X POST "http://172.16.1.106:8000/api/stick" -H 'Content-Type: application/json' -d '{"stick": "left", "x": 100, "y": 0}'
+# 右スティックを下に 1.5 秒倒す
+curl -sSf -X POST "http://172.16.1.106:8000/api/stick" -H 'Content-Type: application/json' -d '{"stick": "right", "x": 0, "y": -100, "duration": 1.5}'
 ```
 
 ## マクロ (複数入力のシーケンス)
 
 ```bash
-# 単純なシーケンスは ; 区切りで送る (; は改行に変換される)。行 = 「入力 時間」、数値だけの行はウェイト
-curl -sSf -X POST http://172.16.1.108:8765/macro \
-  -d 'L_STICK@+100+000 1.0s;A B 0.1s;0.5s;ZL ZR 0.3s'
+set -o pipefail
+# 左スティックを右に 1 秒倒し、A と B を同時に押し、0.5 秒待って ZL と ZR を押す
+curl -sSf -X POST "http://172.16.1.106:8000/api/macro" -H 'Content-Type: application/json' \
+  -d '{"macro": "L_STICK@+100+000 1.0s\nA B 0.1s\n0.5s\nZL ZR 0.3s"}'
+# A を 3 回押す (LOOP の続く行は字下げする)
+curl -sSf -X POST "http://172.16.1.106:8000/api/macro" -H 'Content-Type: application/json' \
+  -d '{"macro": "LOOP 3\n  A 0.1s\n  0.3s"}'
+# ZL を押したまま、左スティックを右に倒して A を押す
+curl -sSf -X POST "http://172.16.1.106:8000/api/macro" -H 'Content-Type: application/json' \
+  -d '{"macro": "HOLD ZL\n  L_STICK@+100+000 1.0s\n  A 0.1s"}'
+```
 
-# LOOP / HOLD はインデントが要るので改行入りの body で送る
-curl -sSf -X POST http://172.16.1.108:8765/macro \
-  --data-binary $'LOOP 3\n\tA 0.1s\n\t0.3s'
+## 実行中と待っている入力を捨てる
 
-# JSON 形式でも送れる
-curl -sSf -X POST http://172.16.1.108:8765/macro \
-  -H 'Content-Type: application/json' \
-  -d '{"macro": "HOLD ZL\n\tA 0.1s\n\t0.3s"}'
+実行中の入力も止め、押している入力を離す。ユーザーが止めるよう頼んだときか、捨ててよいと確かめたときだけ送る。接続は保つ。未接続でも `202` (本文なし) を返し、止める処理は後から進むので、`202` は要求を受け付けたことだけを示す。
+
+```bash
+set -o pipefail
+curl -sSf -X POST "http://172.16.1.106:8000/api/clear"
 ```

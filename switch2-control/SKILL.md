@@ -7,49 +7,43 @@ metadata:
     requires:
       bins:
         - curl
+        - jq
 ---
 
 # switch2-control
 
-LAN 内の Raspberry Pi 上で稼働する nsbt HTTP API を通じて、Nintendo Switch 2 に Pro Controller の入力を送る。
+LAN 内の VM で動く switch2-controller-api (Bluetooth で Pro Controller を模す REST API) を通じて、Nintendo Switch 2 にボタンとスティックの入力を送る。
 
-Base URL: `http://172.16.1.108:8765` (認証ヘッダーは不要)。
+Base URL: `http://172.16.1.106:8000/api` (認証は無い)。ホスト名 (`*.my.home.arpa` 等) では接続しない。API は `Host` が IP アドレス・`localhost`・サーバーで許可した名前のどれでもない要求を `400` で断る。
 
 ## 要点
 
-- 接続状態を聞かれただけなら、`GET /status` で観測した状態を答え、再接続はしない。
-- 入力を送る前に `GET /status` で接続を確かめる。入力系は未接続でも `202` を返し、入力は黙って捨てられる (`/status` の `detail` に `not connected` が残る) ため。
-- 接続状態は `connected` で判定する。`detail` には直近の操作の説明が残るだけで、今の状態を表さない。
-- 接続の復旧を頼まれたときか、頼まれた入力を送るのに要るときに `connected: false` なら、`POST /reconnect` し、15〜60 秒おいて `/status` を確かめる (サーバー側も 60 秒間隔で自動再接続する)。再接続できるのは、Switch 2 が起動中 (スリープでない) で、「持ちかた/順番を変える」画面を開いていないときだけ (ホーム画面なら可)。
-- 復旧しなければ api-reference のトラブルシューティングに従う。再ペアリングが要る場合は人間に依頼する。
-- 入力系の `202 {"queued": ...}` はキューに入れたことだけを示し、実行の完了も Switch への到達も保証しない。この API には入力の効果を観測する手段が無いので、報告では「`202` で受け付けられた」と送信前の `connected` を伝え、「効いた」とは言わない。
+- 接続状態は `GET /status` で判定する。`state` が `connected` のときだけ入力を受け付け、ほかの状態では入力系 (`/clear` を除く) が `409` を返す。`mode` は API が保とうとしている接続 (`reconnect` / `pairing` / `stopped`)、`switch_address` は再接続の対象の Switch で、どちらも今の接続の状態ではない。各値の意味は OpenAPI 文書にある (api-reference)。
+- 接続状態を聞かれただけなら、`GET /status` で観測した状態を答え、何も変えない。
+- `mode` が `reconnect` なら、接続が切れても API が自動で接続し直す。接続の復旧を頼まれたときか、頼まれた入力に要るのに `connected` でないときは、`mode` で分ける。
+  - `reconnect`: まず 60 秒ほどおいて `/status` を読み直し、その時点の `state`・`mode`・`bluetooth.switch_bonded` で決める (`POST /reconnect` は接続の試みと待ち受けを作り直すので、進んでいる復旧を中断しうる)。`state` が `reconnecting` (API から接続している最中) か、`switch_bonded` が `false` で `connecting` (Switch 2 から接続してくるのを待つ正常な状態) なら、送らずに待つ。`disconnected`・`crashed` か、`switch_bonded` が `true` で `connecting` のままなら `POST /reconnect` を送り、15〜60 秒おいて確かめる。`409` が返ったら `/status` を読み直す。読み直した `mode` が `reconnect` でなくなっていたら、下の `pairing` / `stopped` に従う。復旧しなければ api-reference のトラブルシューティングに従う。
+  - `pairing` / `stopped`: `POST /reconnect` はペアリングの待ち受けを取り消すか、ユーザーが止めた接続を再開するので、送る前にユーザーに確かめる。
+- Switch 2 のスリープはこの API からは解除できない。本体の電源ボタンで起こすよう人間に頼む。ペアリングと再ペアリングも本体の画面操作が要るので、人間に依頼する。
+- `POST /pair` は今の接続を切り、電波の届く範囲の機器のペアリングを自動で承認して待ち受ける。最初に接続した機器が再接続の対象になる。ユーザーがペアリングを頼んだときだけ送り、手順は api-reference の「ペアリング」に従う。ペアリングを終えずにやめるときは、その後始末として `POST /disconnect` で待ち受けを止める (再接続の対象は残るので、それが何かをユーザーに伝える)。`/disconnect` が止めるのは Switch との接続と待ち受けで、API が動いている間、Bluetooth アダプタは近くの機器から見つけられ、そのペアリングを自動で承認し続ける。ほかの場面の `POST /disconnect` は、今の接続を切り、`/reconnect` か `/pair` を送るまで自動の再接続も止めるので、ユーザーが頼み、切れることを確かめたときだけ送る。
+- 入力系の `202` は入力の列に積んだことだけを示し、実行の完了も Switch への到達も示さない。この API には入力の効果を観測する手段が無いので、報告では「`202` で受け付けられた」と、送る前に `/status` で観測した `state` を伝え、「効いた」とは言わない。送った後に接続が切れると、積んであった入力は捨てられる。
+- 入力を送る要求がタイムアウトや接続の途絶で終わったときは、入力が積まれたかが分からない。再送は二重入力になりうるので、送り直す前にユーザーに確かめる。`429` (実行を待つ入力が 60 秒分を超えている) は積まずに断ったものなので、`/status` で `state` が `connected`、`switch_address` が送る前と同じ、`pending_input_seconds` が 60 以下になるのを待って送り直してよい。
 - `home` (マクロ内では `HOME`) はゲームを中断してホーム画面に戻すので、ユーザーが指示したときだけ送る。
-- `POST /connect` (新規ペアリング) は Switch 2 本体の画面操作が要り、エージェントだけでは完了できない。要るときは人間に依頼する。
-- 0.3 秒より長くスティックを倒すときと、複数の入力を続けて送るときはマクロ (`POST /macro`) を使う。
+- 続けて送る入力はマクロ (`POST /macro`) にまとめる。マクロは入力の間の待ち時間と同時押しを 1 つの要求の中で指定でき、別々の要求で送ると入力の間隔が要求の届く時刻に左右される。
+- `POST /clear` は実行中と待っている入力を捨て、押している入力を離す。ユーザーが止めるよう頼んだときか、捨ててよいと確かめたときだけ送る。未接続でも `202` を返し、止める処理も後から進むので、`202` は要求を受け付けたことだけを示す。
 
 ## 主要操作
 
-| 操作                                                    | Endpoint                            |
-| ------------------------------------------------------- | ----------------------------------- |
-| 接続状態                                                | `GET /status`                       |
-| ボタンを 0.1 秒押す (`+` で同時押し、3 つ以上も可)      | `GET /press/<btns>`                 |
-| ボタンを指定秒数押し続ける                              | `GET /hold/<btns>/<secs>`           |
-| 十字キー                                                | `GET /dpad/<up\|down\|left\|right>` |
-| スティックを 0.3 秒倒す (x, y は -100〜100、右・上が正) | `GET /stick/<l\|r>/<x>/<y>`         |
-| マクロ (複数入力のシーケンス)                           | `POST /macro`                       |
-| 登録済みの Switch へ再接続                              | `POST /reconnect`                   |
+| 操作                                                                         | Endpoint           |
+| ---------------------------------------------------------------------------- | ------------------ |
+| 接続状態 (`state`・`mode`・`player`・待っている入力の秒数・Bluetooth の状態) | `GET /status`      |
+| ボタンを押す (同時押しは配列、`duration` 秒、既定 0.1)                       | `POST /press`      |
+| スティックを倒す (`x`, `y` は -100〜100、右・上が正、`duration` 既定 0.3)    | `POST /stick`      |
+| マクロ (複数入力のシーケンス)                                                | `POST /macro`      |
+| 実行中と待っている入力を捨て、押している入力を離す                           | `POST /clear`      |
+| 再接続の対象の Switch へ接続し直す                                           | `POST /reconnect`  |
+| 新規ペアリングを待ち受ける (人間の操作が要る)                                | `POST /pair`       |
+| 切断し、自動の再接続も止める                                                 | `POST /disconnect` |
 
-## ボタン名一覧
+ボタン名は `a` `b` `x` `y` `l` `r` `zl` `zr` `plus` `minus` `home` `capture` `l3` `r3` (スティック押し込み) `up` `down` `left` `right` (十字キー)。マクロ内では大文字の別表記を使う。マクロの書式は OpenAPI 文書の `MacroRequest` (api-reference)、例は commands.md にある。
 
-URL の `<btns>` で使う名前。マクロ内では大文字の別表記を使う (api-reference の「マクロ構文」)。
-
-| 入力名                                    | 意味               |
-| ----------------------------------------- | ------------------ |
-| `a` `b` `x` `y`                           | A / B / X / Y      |
-| `l` `r` `zl` `zr`                         | L / R / ZL / ZR    |
-| `plus` (= `start`) / `minus` (= `select`) | + / −              |
-| `home` / `capture`                        | HOME / キャプチャ  |
-| `l3` / `r3`                               | スティック押し込み |
-| `up` `down` `left` `right`                | 十字キー           |
-
-エンドポイントの完全な仕様・マクロ構文 (LOOP / HOLD / スティック表記)・トラブルシューティングは [references/api-reference.md](references/api-reference.md)、そのまま実行できる curl の例は [references/commands.md](references/commands.md) にある。
+各操作の request / response の schema の引き方、エラー、ペアリングの手順、トラブルシューティングは [references/api-reference.md](references/api-reference.md)、そのまま実行できる curl の例は [references/commands.md](references/commands.md) にある。
