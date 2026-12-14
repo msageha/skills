@@ -1,13 +1,19 @@
-# ツールのバージョンは Renovate (mise manager) が bump する。latest 指定にしない。
-# checksum の再解決は mise-lock.yaml (週次) が行う。Renovate の lockFileMaintenance は使わない:
-# 猶予期間を判定できないまま、版を固定しない指定の tool を mise lock --bump で上げるため。
-# ローカルだけの値は mise.local.toml (git 管理外) を併置して上書きできる。
+# exact version で pin し、latest にしない (Renovate が mise.lock と合わせて更新する)。
 [tools]
-prek = "0.5.11"
-actionlint = "1.7.12"
-dprint = "0.65.0"
-# actionlint が shell script の検査に呼ぶ
-shellcheck = "0.11.0"
+prek = "0.6.0"
+jactionlint = "v2.7.1"
+dprint = "0.66.1"
+fnox = "v1.51.0"
+gitleaks = "8.30.1"
+typos = "1.53.0"
+zizmor = "1.33.1"
+# jactionlint は PATH の shellcheck で run: を検査するため、ローカルと CI で揃えて pin する
+shellcheck = "0.12.0"
+# claude-sweep の reusable workflow が使う
+gh = "2.106.1"
+
+[env]
+# ローカルだけの値は mise.local.toml で上書きする (.gitignore により追跡されない)。
 
 # install タスクは bash 前提 ($HOME 展開・.sh の直接実行) なので、Windows の既定 inline shell (cmd /c) を使わず bash を指定する
 [tasks.install-claude]
@@ -31,16 +37,27 @@ description = "Copy all skills into ~/.openclaw/workspace/skills (its loader rej
 run = 'scripts/install-skills.sh copy "$HOME/.openclaw/workspace/skills"'
 shell = "bash -c"
 
-[tasks.docs]
-description = "Sync the task list embedded in README.md with mise.toml"
-run = "mise generate task-docs --inject --output README.md"
+[tasks.pre-commit]
+description = "全ファイルに pre-commit の hook を実行する (CI の prek job のうち online の検査を除く部分)"
+# no-commit-to-branch は検証ではないので、main を checkout したままでも検証できるよう外す。
+# SKIP= の環境変数ではなく option で外すのは、Windows の cmd で動かないため
+run = "prek run --all-files --skip no-commit-to-branch"
 
+[tasks.docs]
+description = "README.md のタスク一覧を mise.toml から生成し直す"
+run = "mise generate task-docs --inject --output README.md"
 [hooks]
-postinstall = "prek install"
+# CI では git hook を入れない。CI は prek を直接実行し、prek を入れない job では prek install が失敗して警告になる。
+# Windows では hook を cmd で実行するので、同じ条件を cmd の書き方で書く
+postinstall = { run = '[ -n "${CI:-}" ] || prek install', run_windows = "if not defined CI prek install" }
 
 [settings]
 lockfile = true
-# 版を固定しない指定 (node = "26" 等) を mise-lock.yaml やローカルの mise が解決するとき、Renovate の minimumReleaseAge に揃えて
-# 公開から 7 日未満の版を選ばない (公開日時を返さない backend の版は除外されない)。
-# Renovate は既定で mise を safe mode (MISE_SAFE=1) で動かし、safe mode は project の [settings] を読まないので、Renovate が上げる版には効かない
+# 手元の mise use / mise upgrade 等がリモートの候補から版を選ぶとき、公開日を取得できる版のうち公開から 7 日未満のものを選ばない。
+# Renovate の更新の猶予は preset の minimumReleaseAge が担う
 minimum_release_age = "7d"
+
+# 手元でも CI の --locked と同じく mise.lock に無い版を拒否する。[settings] の locked はユーザーのグローバルな
+# tool にも効くので、このリポジトリの tool だけに効く tool_config に置く
+[tool_config]
+locked = true

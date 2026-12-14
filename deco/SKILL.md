@@ -139,7 +139,7 @@ means one of these, not an API error.
 | Any other router operation                                                              | `POST /luci/...`, `POST /app/...`, `POST /raw`                                              |
 | Server health / explicit login                                                          | `GET /health`, `POST /login`, `POST /logout`                                                |
 
-Errors, behaviour the OpenAPI document doesn't describe, and how to look up an
+Errors, behavior the OpenAPI document doesn't describe, and how to look up an
 endpoint's request/response schema in it: see
 [references/api-reference.md](references/api-reference.md). Ready-to-run curl
 examples: [references/commands.md](references/commands.md).
