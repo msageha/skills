@@ -42,7 +42,7 @@ Requests to this instance don't need an `X-API-KEY` header. Auth depends on
 the deployment (`security.enableLogin`); if login is ever enabled,
 unauthenticated requests get `401` — pass the key in the `X-API-KEY` header.
 
-## Behaviour the OpenAPI document doesn't show
+## Behavior the OpenAPI document doesn't show
 
 Conversion
 

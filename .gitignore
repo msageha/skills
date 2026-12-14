@@ -9,8 +9,10 @@
 !/mise.toml
 !/mise.lock
 !/.pre-commit-config.yaml
-!/dprint.json
-!/renovate.json
+!/typos.toml
+!/fnox.toml
+!/.editorconfig
+!/.gitattributes
 
 # トップレベルの全ディレクトリを丸ごと許可 (各 skill と scripts/ が該当)
 !/*/
@@ -21,6 +23,8 @@
 /.*/
 !/.github/
 !/.github/**
+!/.config/
+!/.config/**
 
 # 許可したディレクトリの中でも、secret と OS / エディタのファイルは追跡しない
 .env*

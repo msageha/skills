@@ -10,7 +10,7 @@ another site (`403` otherwise). Interactive docs:
 
 This file holds what the OpenAPI document doesn't say: errors, what each
 control plane can and can't observe, what was verified on the unit, and the
-behaviour behind the buttons, casting and SOAP. Read field-level schemas from
+behavior behind the buttons, casting and SOAP. Read field-level schemas from
 the OpenAPI document.
 
 ## Request / response schemas
@@ -80,7 +80,7 @@ Docker bridge network, so its LAN broadcast reaches no device.
 - `/light`: `on` / `off` set explicit states and `switch` toggles; `brighter` /
   `darker` and `cooler` / `warmer` move one step each (use `repeat` for
   several). `full` / `night` / `eco` / `sleep` send the app's preset buttons of
-  the same name (exact scene behaviour not documented). The light's on/off
+  the same name (exact scene behavior not documented). The light's on/off
   state can't be read.
 - `/key`: `power` only opens the on-screen power menu; use `POST /power/off` to
   switch the projector off. `/keyboard` types into the focused on-screen input,

@@ -34,7 +34,7 @@
 
 - **Usage:** `docs`
 
-Sync the task list embedded in README.md with mise.toml
+README.md のタスク一覧を mise.toml から生成し直す
 
 ## `install-agy`
 
@@ -59,6 +59,12 @@ Symlink all skills into ~/.agents/skills (Codex reads it whatever CODEX_HOME is)
 - **Usage:** `install-openclaw`
 
 Copy all skills into ~/.openclaw/workspace/skills (its loader rejects symlinks that resolve outside the workspace unless skills.load.allowSymlinkTargets is set)
+
+## `pre-commit`
+
+- **Usage:** `pre-commit`
+
+全ファイルに pre-commit の hook を実行する (CI の prek job のうち online の検査を除く部分)
 <!-- /mise-tasks -->
 <!-- dprint-ignore-end -->
 
