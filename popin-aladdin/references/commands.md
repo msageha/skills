@@ -13,8 +13,10 @@ expects. Free text taken from responses, web pages or other external sources
 the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | <filter>' > "<body-file>"`
 builds the body (dropping the file's trailing LF or CRLF), and
 `--data-binary @"<body-file>"` sends it. Build a body whose value holds a quote
-or backslash with jq (`--arg <name> '<value>'`) too, since it breaks a JSON
-literal in `-d '…'`.
+or backslash with jq too, since it breaks a JSON literal in `-d '…'`: pass the
+value with `--arg <name> '<value>'`. A value holding a `'` would end that shell
+quote, so write it to a file with your file-writing tool, not a shell command,
+and read it as above.
 
 ## Health / Device Info
 

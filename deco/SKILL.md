@@ -24,9 +24,9 @@ means one of these, not an API error.
 
 - The server reaches the router over two paths: luci (the web UI's API; the
   typed `GET` endpoints, `POST /system/log`, `/raw`, `/reboot`, `/luci/...`)
-  and TMP (the Deco app's protocol; Wi-Fi writes and `/app/...`). Each logs in
-  lazily on its first call (slower) and re-logs in automatically when the
-  session expires.
+  and TMP (the Deco app's protocol; Wi-Fi writes, `/app/...`, and part of
+  `GET /wireless`, so that read needs both). Each logs in lazily on its first
+  call (slower) and re-logs in automatically when the session expires.
   Requests on each path are serialized server-side — call sequentially.
 - `band` is `band2_4` / `band5_1` / `band6`; `network` is `host` / `guest`.
 - Guest Wi-Fi: `POST /wireless` with `network: guest` and no `band` toggles
@@ -34,12 +34,13 @@ means one of these, not an API error.
   `is_separate`). The 6 GHz guest is separate, unconfigured, and uses OWE (no
   password): enabling the `band6` guest broadcasts a guest SSID with no
   password, so confirm it as an access change (below).
-- `GET /wireless` returns `ssid`/`password` base64-encoded;
-  `POST /wireless/config` takes them in plain text (the server encodes them),
-  while `/app/...` and `/raw` pass `params` as-is. Decode `ssid` for
-  display. Responses (`/wireless`, `/app/wireless/wlan/read`, VPN, PPPoE,
-  `/raw` …) can hold Wi-Fi passwords and keys: select only the fields needed
-  with jq, so a password or key never reaches your output. When the user wants
+- `GET /wireless` and `POST /wireless/config` use `ssid`/`password` in plain
+  text. The router stores them base64-encoded, and `/app/...`, `/luci/...`
+  and `/raw` return that as-is and pass `params` unchanged: encode them
+  yourself when writing there.
+  Responses (`/wireless`, `/app/wireless/wlan/read`, VPN, PPPoE, `/raw` …)
+  can hold Wi-Fi passwords and keys: select only the fields needed with jq,
+  so a password or key never reaches your output. When the user wants
   to see one, give them a command to run themselves instead of running it.
   A `502` puts the router's raw answer in `detail`, which can hold the same
   secrets: on an error, print only the status and `error_code`, not the body
@@ -79,6 +80,28 @@ means one of these, not an API error.
   client blocking, DHCP reservations, WAN / IPv6 DNS, DDNS, remote management
   and VPN. Guest settings are per band: change and read back every band the
   request covers. Open only the ports and hosts the use needs.
+- DHCP reservations come from a device inventory:
+  `dns-server/inventory/hosts.txt` in the `msageha/local-home-services`
+  repository (one device per line: `name type ip mac`; format in its header
+  comment). Running `mise run sync:deco-dhcp` there sets the Deco reservations
+  to match it: reservations missing from it are removed (those added in the
+  Deco app too) and differing IPs are reset. The sync runs only when someone
+  runs it, and a failed sync can leave some of its changes applied, so the
+  Deco can differ from the inventory: read the actual reservations with
+  `getlist`, not from the inventory. Each inventory line also gives the device
+  its `<name>.my.home.arpa` DNS name, so for a device that fixes its own IP to
+  the inventory's IP, drop only its reservation by setting the MAC column to
+  `-` instead of deleting the line (a device that gets its IP by DHCP needs
+  the reservation, or its name can point to an old IP). A change through this
+  API that differs from the inventory is undone by the next successful sync.
+  When asked to change a reservation, say so and give the inventory line to
+  write (current → new; when you can't read the inventory, e.g. from a local
+  clone, name the columns to change and ask for the current line), or, when
+  the inventory already holds the wanted state, say that applying it takes
+  effect; how to apply it (DNS first, then the sync, on the host running the
+  services) is in that repository's `dns-server/README.md` (section 機器の台帳).
+  Write through the API only if the user still wants a change that the next
+  successful sync undoes (confirming it as above).
 - Any other write the user asked for, with its target settled, runs without
   asking again; confirm once when you chose it yourself or when the request
   doesn't settle the target (which node, band or network). `/luci/...` /
@@ -87,8 +110,8 @@ means one of these, not an API error.
   calls one of the read path + operation pairs that back the typed read
   endpoints (listed in api-reference; for `feedback_log`, only `read`).
 - After a TMP write the router may close the TMP port while applying it; the
-  next `/app/...` or Wi-Fi write can get `504` for a short while — wait
-  and re-read the state rather than blindly resending.
+  next `/app/...` call or Wi-Fi read or write can get `504` for a short
+  while — wait and re-read the state rather than blindly resending.
 - `POST /reboot` with `macs` omitted, `null` or `[]` reboots every node —
   when targeting specific nodes and the MAC lookup comes back empty, stop.
 - Send requests as commands.md does, with `curl -sSf` under
@@ -102,10 +125,10 @@ means one of these, not an API error.
   a 5xx, a timeout or a dropped connection the write may have taken effect:
   read the state before resending.
 - Report a write as done only after reading the new state back with the
-  matching read (`GET /wireless` for Wi-Fi, `POST /app/wireless/wlan/read` for
-  the guest-only `host_isolation` / `access_duration` / `bandwidth_limit`, the
-  form's `read` / `getlist` for
-  `/luci/...` and `/app/...` writes). A TMP write can take a moment to apply.
+  matching read (`GET /wireless` for Wi-Fi and the guest's `host_isolation`,
+  `POST /app/wireless/wlan/read` for the guest-only `access_duration` /
+  `bandwidth_limit`, the form's `read` / `getlist` for `/luci/...` and
+  `/app/...` writes). A TMP write can take a moment to apply.
 - Errors: `400` `confirm: false`, `401` router auth failure (a rejected TMP
   login persists until the server restarts with fixed credentials), `404` nothing
   to reboot / no guest band to toggle, `413` `params` too large for one TMP

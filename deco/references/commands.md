@@ -14,8 +14,10 @@ expects. Free text taken from responses, web pages or other external sources
 the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | <filter>' > "<body-file>"`
 builds the body (dropping the file's trailing LF or CRLF), and
 `--data-binary @"<body-file>"` sends it. Build a body whose value holds a quote
-or backslash with jq (`--arg <name> '<value>'`) too, since it breaks a JSON
-literal in `-d '…'`.
+or backslash with jq too, since it breaks a JSON literal in `-d '…'`: pass the
+value with `--arg <name> '<value>'`. A value holding a `'` would end that shell
+quote, so write it to a file with your file-writing tool, not a shell command,
+and read it as above.
 
 ## Health / Dashboard
 
@@ -61,12 +63,12 @@ curl -sSf "https://deco-api.msageha.net/api/clients/blocked" | jq '.[] | {name, 
 set -o pipefail
 # Enable state per band (host / guest)
 curl -sSf "https://deco-api.msageha.net/api/wireless" | jq 'to_entries
-  | map(select(.key | startswith("band")))
+  | map(select((.key | startswith("band")) and (.value | type == "object")))
   | map({band: .key, host: .value.host.enable, guest: .value.guest.enable})'
 
-# SSIDs are base64-encoded — decode when displaying (select fields; never print .password)
+# SSID and security (select fields; never print .password)
 curl -sSf "https://deco-api.msageha.net/api/wireless" \
-  | jq '.band5_1.host.ssid | @base64d'
+  | jq '.band5_1.host | {ssid, encryption_mode, enable_wpa3}'
 
 # Radio details
 curl -sSf "https://deco-api.msageha.net/api/wireless/power" | jq .
@@ -101,26 +103,29 @@ curl -sSf -X POST "https://deco-api.msageha.net/api/wireless" \
 ## Wi-Fi Config (SSID / password / channel)
 
 Briefly disconnects clients: read the band's current settings and confirm with
-current → new first (for the password, only that it changes). `ssid` / `password` in plain text — the server base64-encodes them.
+current → new first (for the password, only that it changes). `ssid` / `password` in plain text.
 Only `updated` has the password masked, so print that rather than the whole
-response. A new password doesn't go into the command: the user writes it to a
-file outside the repository (`<password-file>`), jq reads it from there and
-builds the body into a temporary file (a trailing LF or CRLF is dropped, and the
-JSON stays valid whatever characters the values contain), and curl sends that
-file only when jq succeeded. Check the status, then compare the stored
-password with the file without printing either; afterwards ask the user to
-delete `<password-file>`.
+response. Neither value goes into the command: the user writes the new
+password to a file outside the repository (`<password-file>`), you write the
+new SSID to another file (`<ssid-file>`) without passing it through the shell,
+and jq reads both, builds the body into a temporary file (a trailing LF or
+CRLF is dropped, and the JSON stays valid whatever characters the values
+contain), and curl sends that file only when jq succeeded. Check the status,
+then compare the stored SSID and password with the files without printing the
+password; afterwards delete `<ssid-file>` and ask the user to delete
+`<password-file>`.
 
 ```bash
 set -o pipefail
-# Change the 5 GHz guest's SSID and password (mktemp files are readable only by you). Guest
-# Wi-Fi is per band: to change every guest, repeat this and the read-back for each band
-# whose guest isn't is_separate in /app/wireless/wlan/read
+# Change a guest's SSID and password (mktemp files are readable only by you). Guest Wi-Fi
+# is per band: run this for every band the request covers (the separate 6 GHz guest too,
+# if the request includes it: it uses OWE with no password, so send and read back only its ssid)
+band=band5_1
 body=$(mktemp) && resp=$(mktemp) || exit 1; trap 'rm -f "$body" "$resp"' EXIT
-jq -n --arg ssid '<ssid>' --rawfile pw "<password-file>" \
-  '($pw | sub("\r?\n$"; "")) as $pw
+jq -n --arg band "$band" --rawfile ssid "<ssid-file>" --rawfile pw "<password-file>" \
+  '($ssid | sub("\r?\n$"; "")) as $ssid | ($pw | sub("\r?\n$"; "")) as $pw
    | if ($ssid == "" or $pw == "") then error("SSID or password is empty") else
-     {band: "band5_1", network: "guest", settings: {ssid: $ssid, password: $pw}} end' \
+     {band: $band, network: "guest", settings: {ssid: $ssid, password: $pw}} end' \
   > "$body" || exit 1
 code=$(curl -sS -o "$resp" -w '%{http_code}' -X POST "https://deco-api.msageha.net/api/wireless/config" \
   -H "Content-Type: application/json" --data-binary @"$body") && [ "$code" = 200 ] \
@@ -128,12 +133,14 @@ code=$(curl -sS -o "$resp" -w '%{http_code}' -X POST "https://deco-api.msageha.n
 jq .updated "$resp"
 # Read back: true / false only, neither password is printed
 curl -sSf "https://deco-api.msageha.net/api/wireless" \
-  | jq -e --arg ssid '<ssid>' --rawfile pw "<password-file>" \
-    '.band5_1.guest.ssid == ($ssid | @base64) and .band5_1.guest.password == ($pw | sub("\r?\n$"; "") | @base64)'
+  | jq -e --arg band "$band" --rawfile ssid "<ssid-file>" --rawfile pw "<password-file>" \
+    '.[$band].guest.ssid == ($ssid | sub("\r?\n$"; ""))
+     and .[$band].guest.password == ($pw | sub("\r?\n$"; ""))'
 ```
 
-Guest-only limits are read back with `POST /app/wireless/wlan/read` (Other
-Router Operations below), not `GET /wireless`.
+Guest-only limits (`access_duration`, `bandwidth_limit`) are read back with
+`POST /app/wireless/wlan/read` (Other Router Operations below), not
+`GET /wireless`.
 
 ```bash
 set -o pipefail
@@ -317,7 +324,7 @@ curl -sSf "https://deco-api.msageha.net/openapi.json" | jq -r '.paths | to_entri
   | select(.key | test("^/api/(luci|app)/")) | select(.key | test("<keyword>"))
   | "\(.key)\t\(.value.post["x-deco-read-only"])\t\(.value.post["x-deco-destructive"])"'
 
-# DHCP reservations
+# DHCP reservations (to change one, edit the device inventory instead: SKILL.md)
 curl -sSf -X POST "https://deco-api.msageha.net/api/luci/client/addr_reservation/getlist" \
   -H "Content-Type: application/json" -d '{}' | jq .
 
