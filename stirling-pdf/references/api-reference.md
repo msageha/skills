@@ -48,7 +48,8 @@ Conversion
 
 - `POST /convert/url/pdf` accepts internet URLs only: private network,
   loopback and `.local` hosts are rejected on this instance with a `303`
-  redirect (not a 4xx), so check for `200`.
+  redirect (not a 4xx), so check for `200`. The server doesn't trim `urlInput`, so
+  a trailing newline stays part of the URL.
 
 Pages
 
