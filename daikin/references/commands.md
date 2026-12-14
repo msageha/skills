@@ -44,6 +44,16 @@ curl -sSf "https://daikin.msageha.net/api/status" | jq '{
   power, humidify, course, fan_speed, humidity_setting
 }'
 
+# When /status answers 502: the detail names the property it can't decode
+# (--fail-with-body keeps the error body that -f drops)
+curl -sS --fail-with-body "https://daikin.msageha.net/api/status" | jq '{detail, rsc}'
+
+# Value stored in every write target (per side / per course)
+curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings'
+
+# Values each write target accepts (per side / per course)
+curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.choices'
+
 # Maintenance signs
 curl -sSf "https://daikin.msageha.net/api/status" | jq '{
   water_supply_sign, filter_drying, deodorizing_filter_off_sign,
@@ -83,60 +93,49 @@ curl -sSf -X POST "https://daikin.msageha.net/api/humidify" \
 
 ## Course (purpose-built; when asked, no further confirmation)
 
-Values: `smart` `manual` `auto_fan` `econo` `pollen` `moist` `circulator`
-(MCK706A; `moist` only while humidifying). A course the unit can't select
-right now returns 409 without writing anything.
+Values: `choices.courses.<side>` in `GET /status`, for the side named in
+`humidify`, chosen as SKILL.md describes. A course not listed there returns
+409 without writing anything.
 
 ```bash
 set -o pipefail
-# Pollen course
+# Pollen course on the purify side (/status.humidify was false)
 curl -sSf -X POST "https://daikin.msageha.net/api/course" \
   -H "Content-Type: application/json" \
-  -d '{"course": "pollen"}' | jq .
-
-# Manual course (needed for /fan-speed to take effect)
-curl -sSf -X POST "https://daikin.msageha.net/api/course" \
-  -H "Content-Type: application/json" \
-  -d '{"course": "manual"}' | jq .
+  -d '{"course": "pollen", "humidify": false}' | jq . &&
+  # Read back the written target, only after the write succeeded
+  curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.courses.purify == "pollen"'
 ```
 
 ## Fan Speed (purpose-built; when asked, no further confirmation)
 
-Values: `quiet` `low` `standard` `turbo` (MCK706A has no `high`). Only affects
-the airflow while `course` is `manual`.
+Values: `choices.fan_speeds.<side>` in `GET /status`, for the side named in
+`humidify`. Only affects the airflow while `course` is `manual`.
 
 ```bash
 set -o pipefail
+# Turbo on the purify side (/status.humidify was false)
 curl -sSf -X POST "https://daikin.msageha.net/api/fan-speed" \
   -H "Content-Type: application/json" \
-  -d '{"fan_speed": "turbo"}' | jq .
+  -d '{"fan_speed": "turbo", "humidify": false}' | jq . &&
+  # Read back the written target, only after the write succeeded
+  curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.fan_speeds.purify == "turbo"'
 ```
 
 ## Humidity Setting (purpose-built; when asked, no further confirmation)
 
-Values: `low` `standard` `high` (MCK706A). Applies to the humidify-side
-course; 409 while that course is `smart` / `moist` (automatic).
-
-Right after `POST /course` while purifying only (`humidify: false`), first
-wait until the humidify-side course has synced — `/status.course` shows the
-purify side then. Read `e_1002/e_3007/p_03`; its `value` is the course index
-in wire order (`smart` 0, `manual` 1, `auto_fan` 2, `econo` 3, `pollen` 4,
-`moist` 5, `circulator` 6). Set the humidity only once it matches the new
-course; if it can't be read, don't set it.
+Values: `choices.humidity_settings.<course>` in `GET /status`, for the course
+named in `course`, chosen as SKILL.md describes. A course missing there has
+no humidity setting (409).
 
 ```bash
 set -o pipefail
-# 2 = auto_fan here; use the index of the course just set
-synced=
-for _ in $(seq 10); do
-  curl -sSf -m 10 "https://daikin.msageha.net/api/tree" | jq -e '."e_1002/e_3007/p_03".value == 2' >/dev/null \
-    && { synced=1; break; }
-  sleep 1
-done
-[ -n "$synced" ] || { echo "humidify-side course not synced after 10 tries"; exit 1; }
+# Standard for the auto_fan course
 curl -sSf -X POST "https://daikin.msageha.net/api/humidity-setting" \
   -H "Content-Type: application/json" \
-  -d '{"humidity_setting": "standard"}' | jq .
+  -d '{"humidity_setting": "standard", "course": "auto_fan"}' | jq . &&
+  # Read back the written target, only after the write succeeded
+  curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.humidity_settings.auto_fan == "standard"'
 ```
 
 ## Device Info
@@ -180,15 +179,17 @@ curl -sSf -X POST "https://daikin.msageha.net/api/read" \
 ## Raw dsiot Write (destructive — confirm with the user first)
 
 Prefer `/power`, `/humidify`, `/course`, `/fan-speed`, `/humidity-setting`
-when they cover the need. `pv` is a little-endian even-length hex string.
-Read the property first (`GET /tree` for `dgc_status`, `POST /read` for other
+when they cover the need. `pv` is a little-endian hex string of the byte
+length the property's encoding uses (api-reference for `dgc_status`). Read the
+property first (`GET /tree` for `dgc_status`, `POST /read` for other
 containers — go on only if the target's `rsc` is `200x` and the property
 exists) and note its `pv`; write only a supported value — within `min`..`max`
 in `/tree` (`md.mi`..`md.mx` in `/read`) for a numeric property, and for an
 enum-like one a value n whose bit is set in `max` / `md.mx`, which is then a
 bitmask (bit n = value n), not an upper bound. An undecodable value breaks
-`/status` with 502 until restored. Read back afterwards. Write only a change
-the user asked for; explore unknown properties with reads.
+`/status` with 502 until restored (one only `settings` uses shows as `null`).
+Read its `pv` back afterwards. Write only a change the user asked for; explore
+unknown properties with reads.
 
 ```bash
 set -o pipefail

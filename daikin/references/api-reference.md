@@ -8,8 +8,8 @@ only allowlisted LAN client IPs and rejects requests whose `Origin` header
 names another site (`403` otherwise). Interactive docs:
 `https://daikin.msageha.net/docs`.
 
-This file holds what the OpenAPI document doesn't say: errors, the values the
-MCK706A actually accepts, how the two operation sides interact, and the raw
+This file holds what the OpenAPI document doesn't say: errors, how to find
+the values the unit accepts, how the two operation sides interact, and the raw
 dsiot layer. Read field-level schemas from the OpenAPI document.
 
 ## Request / response schemas
@@ -28,20 +28,25 @@ curl -sf "https://daikin.msageha.net/openapi.json" | jq -er '.paths | to_entries
 curl -sf "https://daikin.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method get --arg path /api/status
 ```
 
-Every `/status` and `/info` field is nullable: a value the unit didn't return
-is `null`.
+A `/status` or `/info` field is `null` when the unit didn't return the value;
+`course` / `fan_speed` are also `null` while `humidify` is, since the side is
+unknown. A value in `/status.settings` is also `null` when the server can't
+decode it; an undecodable value that the top-level `course` / `fan_speed` /
+`humidity_setting` need (the current side's course and fan speed, the
+humidify-side course and its humidity setting) makes `/status` answer `502`
+instead.
 
 ## Errors
 
 The OpenAPI document lists only `200` / `422`; the server also returns:
 
-| Status | Meaning                                                                                                                                                                                     |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                                                                 |
-| 409    | Value not supported by the unit, or not selectable in the current state (`DaikinUnsupportedError`); nothing is written                                                                      |
-| 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value)                                                                                      |
-| 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address) |
-| 504    | Unit unreachable on the LAN (`DaikinConnectionError`)                                                                                                                                       |
+| Status | Meaning                                                                                                                                                                                                                           |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                                                                                                       |
+| 409    | Value the unit doesn't accept: for `/course`, `/fan-speed` and `/humidity-setting`, not in the write target's `choices` in `/status`; for `/humidify`, a changeover the unit lacks (`DaikinUnsupportedError`); nothing is written |
+| 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value)                                                                                                                            |
+| 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`null` unless the unit sent one; `200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address)      |
+| 504    | Unit unreachable on the LAN (`DaikinConnectionError`)                                                                                                                                                                             |
 
 Requests are serialized behind a server-side lock; concurrent calls queue up.
 
@@ -51,20 +56,22 @@ The control endpoints echo the value set (`{"power": true}`,
 `GET /health` returns `{"status": "ok", "host": <unit URL>}` without touching
 the unit.
 
-## Values the MCK706A accepts
+## Values the unit accepts
 
 The OpenAPI enums list every value the dsiot protocol defines (in wire order,
-0-based); the MCK706A supports only part of them:
+0-based); the unit accepts only part of them, and `choices` in `GET /status`
+lists that part per write target. The lists come from the bitmask the unit
+advertises for each property (`md.mx`), which the server also checks before
+writing:
 
-| Field            | MCK706A                                                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| course           | `smart` `manual` `auto_fan` `econo` `pollen` `moist` `circulator`; `moist` only while humidifying                          |
-| fan_speed        | `quiet` `low` `standard` `turbo` (no `high`); only takes effect while `course` is `manual`                                 |
-| humidity_setting | `low` `standard` `high`; automatic (not settable, `null` in `/status`) while the humidify-side course is `smart` / `moist` |
+| `choices` for the target                | Write                                           |
+| --------------------------------------- | ----------------------------------------------- |
+| value listed                            | Sent to the unit (`502` if the unit rejects it) |
+| value not listed                        | `409`, nothing written                          |
+| course missing from `humidity_settings` | `409` (the course has no humidity setting)      |
+| `null` (mask missing or unreadable)     | `502`, nothing written; don't write it          |
 
-Before writing, the server checks the value against the bitmask the unit
-advertises for the property (`md.mx`) and returns `409` when it isn't
-supported. `POST /humidify` returns `409` if the unit can't humidify.
+`POST /humidify` returns `409` if the unit can't humidify.
 
 Semantics come from the official DAIKIN Smart App's air-purifier definitions
 and were checked on the real unit (FW `3_15_0`, `api_ver 2_2`): `power`,
@@ -76,25 +83,24 @@ have no known unit.
 ## Purify side and humidify side
 
 The unit keeps separate course / fan-speed settings for the purify side and the
-humidify side; `humidify` decides which side `POST /course` and
-`POST /fan-speed` write, and `/status` reports. On the MCK706A a change on one
-side is mirrored to the other a few seconds later.
+humidify side. The `humidify` field of `POST /course` and `POST /fan-speed`
+picks the side they write; `/status` reports the current side (its
+`humidify`). On the MCK706A a change on one side is mirrored to the other a
+few seconds later.
 
-`POST /humidity-setting` writes to the humidify-side course, even while
-`humidify` is `false` (it applies once humidifying starts). After changing the
-course while purifying only, wait until the humidify side has synced before
-setting the humidity — otherwise it goes to the previous course or `409`.
-`/status` can't show this while purifying only (`course` is then the purify
-side); read `e_1002/e_3007/p_03` in `GET /tree` (its `value` is the course
-index in wire order).
+`POST /humidity-setting` writes to the course named in `course`, even while
+`humidify` is `false`; it applies once humidifying with that course. Because
+of the mirroring, right after a purify-side course change
+`settings.courses.humidify` still shows the previous course; choose the
+`course` to send as SKILL.md describes.
 
 ## Raw dsiot layer (`/tree`, `/read`, `/write`)
 
 ### Properties under `adr_0100.dgc_status`
 
 `GET /tree` returns every decoded leaf of this container, keyed by these paths.
-For enum-like properties `max` is a bitmask of supported values (bit n =
-value n), not an upper bound.
+For enum-like properties `max` is a little-endian hex bitmask of supported
+values (bit n = value n; `5F00` is `0x005F`), not an upper bound.
 
 | Field                                                           | Property path                                                                     | Encoding                                                                       |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -104,11 +110,11 @@ value n), not an upper bound.
 | fan_speed                                                       | `e_1002/e_3007/p_04` (purify side) / `p_06` (humidify side)                       | 1 byte, index into the value list                                              |
 | humidity_setting                                                | `e_1002/e_3007/p_12` .. `p_1C` (humidify side, one property per course, in order) | 1 byte, index into the value list                                              |
 | temperature_c                                                   | `e_1002/e_A00B/p_01`                                                              | int16 LE, 0.5 °C units                                                         |
-| humidity_pct                                                    | `e_1002/e_A00B/p_02`                                                              | %                                                                              |
-| pm25_level / dust_level / odor_level                            | `e_1002/e_3007/p_1D` / `p_1E` / `p_1F`                                            | 0..5                                                                           |
-| pm25_raw / dust_raw / odor_raw                                  | `e_1002/e_3007/p_26` / `p_27` / `p_28`                                            | 24 bit                                                                         |
-| water_supply_sign / filter_drying / deodorizing_filter_off_sign | `e_1002/e_3007/p_20` / `p_29` / `p_3E`                                            | flag                                                                           |
-| streamer_maintenance_sign                                       | `e_1002/e_3001/p_40`                                                              | flag                                                                           |
+| humidity_pct                                                    | `e_1002/e_A00B/p_02`                                                              | 1 byte, %                                                                      |
+| pm25_level / dust_level / odor_level                            | `e_1002/e_3007/p_1D` / `p_1E` / `p_1F`                                            | 1 byte, 0..5                                                                   |
+| pm25_raw / dust_raw / odor_raw                                  | `e_1002/e_3007/p_26` / `p_27` / `p_28`                                            | 3 bytes LE                                                                     |
+| water_supply_sign / filter_drying / deodorizing_filter_off_sign | `e_1002/e_3007/p_20` / `p_29` / `p_3E`                                            | 1-byte flag                                                                    |
+| streamer_maintenance_sign                                       | `e_1002/e_3001/p_40`                                                              | 1-byte flag                                                                    |
 | error_code                                                      | `e_1002/e_A004/p_09`                                                              | ASCII                                                                          |
 
 Properties without an official definition (parts of `e_3007/p_2B`..`p_3D`,
@@ -153,14 +159,20 @@ they cover the need. `confirm` must be the JSON `true` (`1` or `"true"` →
 422).
 
 The unit stores values outside its supported set as-is. Before writing, read
-the property — `GET /tree` for `dgc_status` (`min` / `max`),
-`POST /read` for other containers (`md.mi` / `md.mx`) — note its current
-value, and write only a supported value: within the bounds for a numeric
-property; for an enum-like one, a value n whose bit is set in `max` /
-`md.mx` (a bitmask, not an upper bound).
-Read back afterwards. To find out what a property does, read it (`/tree`, `/read`) instead of writing to it. A value
-`/status` can't decode (e.g. `01` to the changeover property, or a course
-index ≥ 11) leaves `GET /status` returning 502 until a supported value is
-restored — with the setter that writes that property where one does
-(`/humidify` for the changeover; `/course` / `/fan-speed` for the current
-side), otherwise with another `/write` (e.g. the side not currently active).
+the property — `GET /tree` for `dgc_status` (`min` / `max`), `POST /read` for
+other containers (`md.mi` / `md.mx`) — note its current value, and write only
+a supported value: within the bounds for a numeric property; for an enum-like
+one, a value n whose bit is set in `max` / `md.mx` (a bitmask, not an upper
+bound). Read its `pv` back afterwards (`value` in `/tree` is the same for `02`
+and `0200`). To find out what a property does, read it (`/tree`, `/read`)
+instead of writing to it. A value `/status` can't decode (e.g. `01` to the
+changeover property, a course index ≥ 11 on the current or the humidify side,
+or a `pv` of another byte length) leaves `GET /status` returning 502 until a
+supported value is restored; a course / fan speed / humidity setting only
+`settings` uses shows as `null` there instead. Restore it — with the setter
+that writes that property where one does (`/power` for the power; `/humidify`
+for the changeover; `/course` / `/fan-speed` with `humidify` for either side;
+`/humidity-setting` with `course`), otherwise with another `/write`. `choices`
+is unavailable then: for an enum-like property, check the value against its
+`max` in `GET /tree` (a little-endian bitmask: bit n = value n); the setter
+still answers `409` to an unsupported one.
