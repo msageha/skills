@@ -44,6 +44,9 @@ curl -sSf "https://daikin.msageha.net/api/status" | jq '{
   power, humidify, course, fan_speed, humidity_setting
 }'
 
+# Value stored in every write target (per side / per course)
+curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings'
+
 # Values each write target accepts (per side / per course)
 curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.choices'
 
@@ -52,18 +55,6 @@ curl -sSf "https://daikin.msageha.net/api/status" | jq '{
   water_supply_sign, filter_drying, deodorizing_filter_off_sign,
   streamer_maintenance_sign, error_code
 }'
-```
-
-## Target settings
-
-The value stored in every write target (side or course), by name and keyed
-like `choices`, including the targets `/status` doesn't show. `<skill-dir>` is
-the directory of SKILL.md.
-
-```bash
-set -o pipefail
-enums=$(curl -sSf "https://daikin.msageha.net/openapi.json" | jq -ec '.components.schemas | {Course, FanSpeed, HumiditySetting} | map_values(.enum) | select(all(type == "array"))') &&
-  curl -sSf "https://daikin.msageha.net/api/tree" | jq -e -f "<skill-dir>/scripts/target-settings.jq" --argjson enums "$enums"
 ```
 
 ## Power ON/OFF (purpose-built; when asked, no further confirmation)
@@ -126,10 +117,8 @@ curl -sSf -X POST "https://daikin.msageha.net/api/fan-speed" \
 ## Humidity Setting (purpose-built; when asked, no further confirmation)
 
 Values: `choices.humidity_settings.<course>` in `GET /status`, for the course
-named in `course`, chosen as SKILL.md describes (the humidify-side course is
-`/status.course` while humidifying, `courses.humidify` of the target settings
-while purifying only). A course missing there has no humidity setting
-(409).
+named in `course`, chosen as SKILL.md describes. A course missing there has
+no humidity setting (409).
 
 ```bash
 set -o pipefail
@@ -180,14 +169,15 @@ curl -sSf -X POST "https://daikin.msageha.net/api/read" \
 ## Raw dsiot Write (destructive — confirm with the user first)
 
 Prefer `/power`, `/humidify`, `/course`, `/fan-speed`, `/humidity-setting`
-when they cover the need. `pv` is a little-endian even-length hex string.
+when they cover the need. `pv` is a little-endian hex string of the byte
+length the property's encoding uses (api-reference for `dgc_status`).
 Read the property first (`GET /tree` for `dgc_status`, `POST /read` for other
 containers — go on only if the target's `rsc` is `200x` and the property
 exists) and note its `pv`; write only a supported value — within `min`..`max`
 in `/tree` (`md.mi`..`md.mx` in `/read`) for a numeric property, and for an
 enum-like one a value n whose bit is set in `max` / `md.mx`, which is then a
 bitmask (bit n = value n), not an upper bound. An undecodable value breaks
-`/status` with 502 until restored. Read back afterwards. Write only a change
+`/status` with 502 until restored (one only `settings` uses shows as `null`). Read back afterwards. Write only a change
 the user asked for; explore unknown properties with reads.
 
 ```bash

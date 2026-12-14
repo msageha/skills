@@ -42,25 +42,31 @@ means one of these, not an API error.
   the one checked; if the target is unknown (e.g. `null` in `/status`), don't
   write.
   - Side: the side the user named, else the current one (`/status.humidify`).
-  - Course for the humidity: the course the user named, else the course you
-    set in this task, else the humidify-side course — `/status.course` while
-    humidifying, otherwise `courses.humidify` from the target-settings command
-    in commands.md. While purifying only, `/status.course` is the purify side,
-    and the humidify side follows a course change a few seconds later.
+  - Course for the humidity: the course the user named (including "the course
+    just set" when the humidity is asked for it), else the humidify-side
+    course (`/status.settings.courses.humidify`). Right after a purify-side course
+    change the humidify side still shows the previous course for a few
+    seconds.
 - Take the value from `choices` in `GET /status` for that target:
   `courses.<side>`, `fan_speeds.<side>` (`purify` / `humidify`) or
   `humidity_settings.<course>`. An enum value not listed returns `409` and nothing
   is written. A course missing from `humidity_settings` has no humidity
   setting (on the MCK706A `smart` and `moist`, where the unit decides the
   humidity). A `null` list means the unit didn't report the supported
-  values: don't write that target (the server answers `502`).
+  values: don't write that target (the server answers `502`). While
+  `/status` answers `502`, `choices` can't be read: restore as api-reference
+  describes (Raw dsiot layer, `POST /write`).
 - `POST /write` is a raw dsiot property write (`confirm: true` required,
   otherwise 422) and can change arbitrary unit settings — confirm with the
   user and prefer the purpose-built endpoints.
 - The unit stores out-of-range values as-is; one `/status` can't decode makes
-  it return 502 until the property is restored. So before `POST /write`, read
-  the property (`GET /tree` for `dgc_status`, `POST /read` for other
-  containers) and note its `pv`.
+  it return 502 until the property is restored (a course / fan speed /
+  humidity setting only `settings` uses shows as `null` there instead). So
+  before `POST /write`, read the property (`GET /tree` for `dgc_status`,
+  `POST /read` for other containers) and note its `pv`. Write a `pv` of the
+  byte length the property's encoding uses (api-reference for `dgc_status`,
+  else the noted `pv`'s length), since `/status` treats another length as
+  undecodable.
 - Write only a supported value. For a numeric property that is `min`..`max`
   in `/tree` (`md.mi`..`md.mx` in `/read`). For an enum-like property `max`
   (`md.mx`) isn't an upper bound but a bitmask of the supported values (bit n
@@ -81,13 +87,12 @@ means one of these, not an API error.
   (api-reference) rather than resending it to read the error. After
   a 5xx, a timeout or a dropped connection the write may have taken effect:
   read the state before resending.
-- Report a write as done only after reading the new state back: `GET /status`
-  for power and humidify (the property in `GET /tree` while `/status` answers
-  `502`); the written target's value in the target-settings command
-  (commands.md) for a course, fan speed or humidity setting, since `/status`
-  shows only the current side's course and fan speed and the humidify-side
-  course's humidity setting; the property in `GET /tree` or `POST /read` after
-  `POST /write`.
+- Report a write as done only after reading the new state back: in
+  `GET /status`, `power` / `humidify`, and for a course, fan speed or humidity
+  setting the written target in `settings` (keyed like `choices`; the
+  top-level `course` / `fan_speed` / `humidity_setting` cover only the current
+  side and the humidify-side course). After `POST /write`, or while `/status`
+  answers `502`, read the property in `GET /tree` or `POST /read`.
 - Errors: `409` value the unit doesn't accept (for course / fan speed /
   humidity setting: not in the target's `choices`),
   `422` request validation (including a missing `confirm`), `502` unit

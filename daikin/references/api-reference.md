@@ -63,10 +63,7 @@ writing:
 | course missing from `humidity_settings` | `409` (the course has no humidity setting)      |
 | `null` (mask missing or unreadable)     | `502`, nothing written; don't write it          |
 
-On the MCK706A the courses without a humidity setting are `smart` and
-`moist`, where the unit decides the humidity. `fan_speed` only takes effect
-while `course` is `manual`. `POST /humidify` returns `409` if the unit can't
-humidify.
+`POST /humidify` returns `409` if the unit can't humidify.
 
 Semantics come from the official DAIKIN Smart App's air-purifier definitions
 and were checked on the real unit (FW `3_15_0`, `api_ver 2_2`): `power`,
@@ -83,19 +80,16 @@ picks the side they write; `/status` reports the current side (its
 `humidify`). On the MCK706A a change on one side is mirrored to the other a
 few seconds later.
 
-`POST /humidity-setting` writes to the course named in `course` (default the
-humidify-side course), even while `humidify` is `false`; it applies once
-humidifying with that course. While purifying only, `/status.course` is the
+`POST /humidity-setting` writes to the course named in `course` even while
+`humidify` is `false`; it applies once humidifying with that course. While purifying only, `/status.course` is the
 purify-side course, and the humidify side follows a purify-side course
-change a few seconds later, so right after one `GET /tree` still shows the
-previous course. Choose the `course` to send as SKILL.md describes.
+change a few seconds later, so right after one `settings.courses.humidify`
+still shows the previous course. Choose the `course` to send as SKILL.md
+describes.
 
-`/status` shows only the current side's `course` / `fan_speed` and the
-humidify-side course's `humidity_setting`. Every target is in `GET /tree`
-(paths below), where the `value` of a `course`, `fan_speed` or
-`humidity_setting` leaf is the index into its OpenAPI enum;
-`scripts/target-settings.jq` turns them into names keyed like `choices`
-(command in commands.md).
+A value in `settings` that the server can't decode is `null` there; one the
+top-level `course` / `fan_speed` / `humidity_setting` need makes `/status`
+answer `502`.
 
 ## Raw dsiot layer (`/tree`, `/read`, `/write`)
 
@@ -113,11 +107,11 @@ values (bit n = value n; `5F00` is `0x005F`), not an upper bound.
 | fan_speed                                                       | `e_1002/e_3007/p_04` (purify side) / `p_06` (humidify side)                       | 1 byte, index into the value list                                              |
 | humidity_setting                                                | `e_1002/e_3007/p_12` .. `p_1C` (humidify side, one property per course, in order) | 1 byte, index into the value list                                              |
 | temperature_c                                                   | `e_1002/e_A00B/p_01`                                                              | int16 LE, 0.5 °C units                                                         |
-| humidity_pct                                                    | `e_1002/e_A00B/p_02`                                                              | %                                                                              |
-| pm25_level / dust_level / odor_level                            | `e_1002/e_3007/p_1D` / `p_1E` / `p_1F`                                            | 0..5                                                                           |
-| pm25_raw / dust_raw / odor_raw                                  | `e_1002/e_3007/p_26` / `p_27` / `p_28`                                            | 24 bit                                                                         |
-| water_supply_sign / filter_drying / deodorizing_filter_off_sign | `e_1002/e_3007/p_20` / `p_29` / `p_3E`                                            | flag                                                                           |
-| streamer_maintenance_sign                                       | `e_1002/e_3001/p_40`                                                              | flag                                                                           |
+| humidity_pct                                                    | `e_1002/e_A00B/p_02`                                                              | 1 byte, %                                                                      |
+| pm25_level / dust_level / odor_level                            | `e_1002/e_3007/p_1D` / `p_1E` / `p_1F`                                            | 1 byte, 0..5                                                                   |
+| pm25_raw / dust_raw / odor_raw                                  | `e_1002/e_3007/p_26` / `p_27` / `p_28`                                            | 3 bytes LE                                                                     |
+| water_supply_sign / filter_drying / deodorizing_filter_off_sign | `e_1002/e_3007/p_20` / `p_29` / `p_3E`                                            | 1-byte flag                                                                    |
+| streamer_maintenance_sign                                       | `e_1002/e_3001/p_40`                                                              | 1-byte flag                                                                    |
 | error_code                                                      | `e_1002/e_A004/p_09`                                                              | ASCII                                                                          |
 
 Properties without an official definition (parts of `e_3007/p_2B`..`p_3D`,
@@ -168,9 +162,11 @@ value, and write only a supported value: within the bounds for a numeric
 property; for an enum-like one, a value n whose bit is set in `max` /
 `md.mx` (a bitmask, not an upper bound).
 Read back afterwards. To find out what a property does, read it (`/tree`, `/read`) instead of writing to it. A value
-`/status` can't decode (e.g. `01` to the changeover property, or a course
-index ≥ 11) leaves `GET /status` returning 502 until a supported value is
-restored — with the setter that writes that property where one does
+`/status` can't decode (e.g. `01` to the changeover property, a course
+index ≥ 11 on the current side, or a `pv` of another byte length) leaves
+`GET /status` returning 502 until a supported value is restored; a course /
+fan speed / humidity setting only `settings` uses shows as `null` there
+instead. Restore it — with the setter that writes that property where one does
 (`/humidify` for the changeover; `/course` / `/fan-speed` with `humidify` for
 either side; `/humidity-setting` with `course`), otherwise with another
 `/write`. `choices` is unavailable then: take the value from the property's
