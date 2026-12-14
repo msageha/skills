@@ -85,18 +85,20 @@ means one of these, not an API error.
   Deco app too) and differing IPs are reset. The sync runs only when someone
   runs it, and a failed sync can leave some of its changes applied, so the
   Deco can differ from the inventory: read the actual reservations with
-  `getlist`, not from the inventory. The same line also gives the device its
-  `<name>.my.home.arpa` DNS name, so for a device that fixes its own IP to the
-  inventory's IP, drop only its reservation by setting the MAC column to `-`
-  instead of deleting the line (a device that gets its IP by DHCP needs the
-  reservation, or its name can point to an old IP). A change through this API
-  that differs from the inventory is undone by the next successful sync. When
-  asked to change a reservation, say so and give the inventory line to write
-  (current → new), or, when the inventory already holds the wanted state, say
-  that running the sync applies it; how to apply and sync is in that
-  repository's `dns-server/README.md` (section 機器の台帳). Write through the API
-  only if the user still wants a change that the next successful sync undoes
-  (confirming it as above).
+  `getlist`, not from the inventory. Each inventory line also gives the device
+  its `<name>.my.home.arpa` DNS name, so for a device that fixes its own IP to
+  the inventory's IP, drop only its reservation by setting the MAC column to
+  `-` instead of deleting the line (a device that gets its IP by DHCP needs
+  the reservation, or its name can point to an old IP). A change through this
+  API that differs from the inventory is undone by the next successful sync.
+  When asked to change a reservation, say so and give the inventory line to
+  write (current → new; when you can't read the inventory, e.g. from a local
+  clone, name the columns to change and ask for the current line), or, when
+  the inventory already holds the wanted state, say that applying it takes
+  effect; how to apply it (DNS first, then the sync, on the host running the
+  services) is in that repository's `dns-server/README.md` (section 機器の台帳).
+  Write through the API only if the user still wants a change that the next
+  successful sync undoes (confirming it as above).
 - Any other write the user asked for, with its target settled, runs without
   asking again; confirm once when you chose it yourself or when the request
   doesn't settle the target (which node, band or network). `/luci/...` /
