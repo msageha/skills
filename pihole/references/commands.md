@@ -12,8 +12,9 @@ the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | 
 builds the body (dropping the file's trailing LF or CRLF), and
 `--data-binary @"<body-file>"` sends it. Build a body whose value holds a quote
 or backslash with jq too, since it breaks a JSON literal in `-d '…'`: pass the
-value with `--arg <name> '<value>'`, or through a file as above when it holds
-a `'`, which ends the shell quote.
+value with `--arg <name> '<value>'`. A value holding a `'` would end that shell
+quote, so write it to a file with your file-writing tool, not a shell command,
+and read it as above.
 
 ## Status Summary
 
@@ -142,10 +143,10 @@ curl -sSf -X POST "https://pihole.msageha.net/api/domains/deny/exact" \
   -H "Content-Type: application/json" \
   -d '{"domain": "<domain>", "comment": "<reason>"}' | jq .
 
-# Deny with regex
-curl -sSf -X POST "https://pihole.msageha.net/api/domains/deny/regex" \
-  -H "Content-Type: application/json" \
-  -d '{"domain": "<regex>", "comment": "<reason>"}' | jq .
+# Deny with regex (a regex usually holds a backslash, so jq builds the body)
+jq -n --arg re '<regex>' --arg reason '<reason>' '{domain: $re, comment: $reason}' \
+  | curl -sSf -X POST "https://pihole.msageha.net/api/domains/deny/regex" \
+    -H "Content-Type: application/json" --data-binary @- | jq .
 ```
 
 ## Remove / List Domains
@@ -252,7 +253,7 @@ curl -sSf -X POST "https://pihole.msageha.net/api/lists?type=block" \
     | if (.added | length) > 0 and .errors == 0 then . else error("adlist not added") end'   # the response echoes the URL
 
 # Add a URL that carries credentials: the user writes it to <url-file>; it stays out of the command
-jq -n --rawfile u "<url-file>" '{address: ($u | sub("\r?\n$"; "")), comment: "<reason>"}' \
+jq -n --rawfile u "<url-file>" --arg reason '<reason>' '{address: ($u | sub("\r?\n$"; "")), comment: $reason}' \
   | curl -sSf -X POST "https://pihole.msageha.net/api/lists?type=block" \
     -H "Content-Type: application/json" --data-binary @- \
   | jq -e '{added: [.lists[]?.id], errors: (.processed.errors | length)}

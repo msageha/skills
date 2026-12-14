@@ -15,8 +15,9 @@ the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | 
 builds the body (dropping the file's trailing LF or CRLF), and
 `--data-binary @"<body-file>"` sends it. Build a body whose value holds a quote
 or backslash with jq too, since it breaks a JSON literal in `-d '…'`: pass the
-value with `--arg <name> '<value>'`, or through a file as above when it holds
-a `'`, which ends the shell quote.
+value with `--arg <name> '<value>'`. A value holding a `'` would end that shell
+quote, so write it to a file with your file-writing tool, not a shell command,
+and read it as above.
 
 ## Health / Dashboard
 
@@ -116,14 +117,15 @@ password; afterwards delete `<ssid-file>` and ask the user to delete
 
 ```bash
 set -o pipefail
-# Change the 5 GHz guest's SSID and password (mktemp files are readable only by you). Guest
-# Wi-Fi is per band: repeat this and the read-back for every band the request covers
-# (the separate 6 GHz guest too, if the request includes it)
+# Change a guest's SSID and password (mktemp files are readable only by you). Guest Wi-Fi
+# is per band: run this for every band the request covers (the separate 6 GHz guest too,
+# if the request includes it: it uses OWE with no password, so send and read back only its ssid)
+band=band5_1
 body=$(mktemp) && resp=$(mktemp) || exit 1; trap 'rm -f "$body" "$resp"' EXIT
-jq -n --rawfile ssid "<ssid-file>" --rawfile pw "<password-file>" \
+jq -n --arg band "$band" --rawfile ssid "<ssid-file>" --rawfile pw "<password-file>" \
   '($ssid | sub("\r?\n$"; "")) as $ssid | ($pw | sub("\r?\n$"; "")) as $pw
    | if ($ssid == "" or $pw == "") then error("SSID or password is empty") else
-     {band: "band5_1", network: "guest", settings: {ssid: $ssid, password: $pw}} end' \
+     {band: $band, network: "guest", settings: {ssid: $ssid, password: $pw}} end' \
   > "$body" || exit 1
 code=$(curl -sS -o "$resp" -w '%{http_code}' -X POST "https://deco-api.msageha.net/api/wireless/config" \
   -H "Content-Type: application/json" --data-binary @"$body") && [ "$code" = 200 ] \
@@ -131,9 +133,9 @@ code=$(curl -sS -o "$resp" -w '%{http_code}' -X POST "https://deco-api.msageha.n
 jq .updated "$resp"
 # Read back: true / false only, neither password is printed
 curl -sSf "https://deco-api.msageha.net/api/wireless" \
-  | jq -e --rawfile ssid "<ssid-file>" --rawfile pw "<password-file>" \
-    '.band5_1.guest.ssid == ($ssid | sub("\r?\n$"; ""))
-     and .band5_1.guest.password == ($pw | sub("\r?\n$"; ""))'
+  | jq -e --arg band "$band" --rawfile ssid "<ssid-file>" --rawfile pw "<password-file>" \
+    '.[$band].guest.ssid == ($ssid | sub("\r?\n$"; ""))
+     and .[$band].guest.password == ($pw | sub("\r?\n$"; ""))'
 ```
 
 Guest-only limits (`access_duration`, `bandwidth_limit`) are read back with
