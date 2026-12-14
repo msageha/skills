@@ -85,7 +85,7 @@ repos:
         name: Keep the skills' openapi-operation.jq copies identical
         language: system
         # skill は 1 ディレクトリ単位で copy 配置もされ、skill の外のファイルを参照できないため、各 skill が同じファイルを持つ
-        entry: bash -c 'set -- {daikin,deco,epgstation,popin-aladdin,stirling-pdf,switch2-control}/scripts/openapi-operation.jq; for f; do cmp -- "$1" "$f" || exit 1; done' --
+        entry: bash -c 'set -- {cuble,daikin,deco,epgstation,popin-aladdin,stirling-pdf,switch2-control}/scripts/openapi-operation.jq; for f; do cmp -- "$1" "$f" || exit 1; done' --
         always_run: true
         pass_filenames: false
       # CI の gitleaks job は commit 後の検知なので、commit 前に止めるのはこの hook が担う
