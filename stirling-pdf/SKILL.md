@@ -37,13 +37,17 @@ file directly; `/analysis/*` and `/info/status` return JSON.
   without printing it (`[ "$(tail -c 1 "<password-file>" | wc -l)" -eq 0 ]`),
   and ask the user to delete the file afterwards.
 - Send other user-supplied text (`stampText`, metadata) with
-  `--form-string` in single quotes (write a `'` in the value as `'\''`): `-F`
-  reads a value starting with `@` or `<` as a local file and splits off
-  `;type=…`, and double quotes expand `$` and backticks. Text taken from web
-  pages, responses or other external sources goes through a file instead:
-  `-F '<field>=<<text-file>'` (a trailing newline becomes part of the value).
-  So does a source URL with credentials or a token in it (`urlInput`), which
-  the user writes to the file.
+  `--form-string` in single quotes: `-F` reads a value starting with `@` or
+  `<` as a local file and splits off `;type=…`, and double quotes expand `$`
+  and backticks. Text taken from web pages, responses or other external
+  sources goes through a file instead, and so does a value holding a `'`,
+  which would end the single quote (write it with your file-writing tool, not
+  a shell command):
+  `v=$(jq -rn --rawfile v "<text-file>" '$v | sub("\r?\n$"; "")') && curl … --form-string "<field>=$v"`
+  sends it (dropping the file's trailing LF or CRLF). A source URL with
+  credentials or a token in it (`urlInput`) stays out of the command line: the
+  user writes it to a file, and curl reads it with `-F 'urlInput=<<url-file>'`
+  (a trailing newline becomes part of the value).
 - curl reads `,` and `;` in a `-F` file path as separators: when a path holds
   them (or `"`), quote it for curl inside the argument
   (`-F 'fileInput=@"<path>"'`, with `"` and `\` in the path escaped by `\`).
