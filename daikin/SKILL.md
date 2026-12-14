@@ -36,19 +36,20 @@ means one of these, not an API error.
   (`{"fan_speed": "<name>", "humidify": <bool>}`, only takes effect while
   `course` is `manual`) and `POST /humidity-setting`
   (`{"humidity_setting": "<name>", "course": "<course>"}`).
-- Always send the write target (`humidify` / `course`); without it the server
-  picks the target when the write arrives, which can differ from the one
-  checked; sending `null` is the same as omitting it, so if the value to send
-  is `null` in `/status`, don't write. `humidify` is the side, the current one
-  being `/status.humidify`. `course` is the course the humidity applies to:
-  the course the user named, else the course you just set in this task, else
-  the humidify-side course — `/status.course` while
-  humidifying; while purifying only, the humidify side lags a course change by
-  a few seconds and `/status.course` is the purify side, so read it from
-  `GET /tree` (commands.md).
+- Always send the write target: `humidify` (the side) to `/course` and
+  `/fan-speed`, `course` to `/humidity-setting`. Without it, or with `null`,
+  the server picks the target when the write arrives, which can differ from
+  the one checked; if the target is unknown (e.g. `null` in `/status`), don't
+  write.
+  - Side: the side the user named, else the current one (`/status.humidify`).
+  - Course for the humidity: the course the user named, else the course you
+    set in this task, else the humidify-side course — `/status.course` while
+    humidifying, otherwise `courses.humidify` from the target-settings command
+    in commands.md. While purifying only, `/status.course` is the purify side,
+    and the humidify side follows a course change a few seconds later.
 - Take the value from `choices` in `GET /status` for that target:
   `courses.<side>`, `fan_speeds.<side>` (`purify` / `humidify`) or
-  `humidity_settings.<course>`. A value not listed returns `409` and nothing
+  `humidity_settings.<course>`. An enum value not listed returns `409` and nothing
   is written. A course missing from `humidity_settings` has no humidity
   setting (on the MCK706A `smart` and `moist`, where the unit decides the
   humidity). A `null` list means the unit didn't report the supported
@@ -63,7 +64,8 @@ means one of these, not an API error.
 - Write only a supported value. For a numeric property that is `min`..`max`
   in `/tree` (`md.mi`..`md.mx` in `/read`). For an enum-like property `max`
   (`md.mx`) isn't an upper bound but a bitmask of the supported values (bit n
-  = value n): write a value n whose bit is set, not the mask itself.
+  = value n, little-endian hex: `5F00` is `0x005F`): write a value n whose bit
+  is set, not the mask itself.
 - After `POST /write`, read the property back. Don't write to the unit to
   find out what a property does: explore with `GET /tree` and `POST /read`,
   and write only a change the user asked for.
@@ -79,13 +81,13 @@ means one of these, not an API error.
   (api-reference) rather than resending it to read the error. After
   a 5xx, a timeout or a dropped connection the write may have taken effect:
   read the state before resending.
-- Report a write as done only after reading the new state back. `GET /status`
-  shows the current side's `course` / `fan_speed` and the humidify-side
-  course's `humidity_setting`. That `humidity_setting` confirms a humidity
-  write only while humidifying with the written course (the humidify side may
-  still hold the previous course otherwise). Read any other target by name
-  with the `GET /tree` command in commands.md, and the property after
-  `POST /write` in `GET /tree` or `POST /read`.
+- Report a write as done only after reading the new state back: `GET /status`
+  for power and humidify (the property in `GET /tree` while `/status` answers
+  `502`); the written target's value in the target-settings command
+  (commands.md) for a course, fan speed or humidity setting, since `/status`
+  shows only the current side's course and fan speed and the humidify-side
+  course's humidity setting; the property in `GET /tree` or `POST /read` after
+  `POST /write`.
 - Errors: `409` value the unit doesn't accept (for course / fan speed /
   humidity setting: not in the target's `choices`),
   `422` request validation (including a missing `confirm`), `502` unit

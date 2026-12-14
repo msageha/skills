@@ -47,18 +47,23 @@ curl -sSf "https://daikin.msageha.net/api/status" | jq '{
 # Values each write target accepts (per side / per course)
 curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.choices'
 
-# Name stored in a target /status doesn't show; here the humidify-side course.
-# For another target, set prop to its path in the /tree table of api-reference
-# and enum to its OpenAPI enum (Course / FanSpeed / HumiditySetting).
-prop=e_1002/e_3007/p_03 enum=Course
-index=$(curl -sSf "https://daikin.msageha.net/api/tree" | jq -e --arg p "$prop" '.[$p].value') &&
-  curl -sSf "https://daikin.msageha.net/openapi.json" | jq -er --arg e "$enum" --argjson i "$index" '.components.schemas[$e].enum[$i]'
-
 # Maintenance signs
 curl -sSf "https://daikin.msageha.net/api/status" | jq '{
   water_supply_sign, filter_drying, deodorizing_filter_off_sign,
   streamer_maintenance_sign, error_code
 }'
+```
+
+## Target settings
+
+The value stored in every write target (side or course), by name and keyed
+like `choices`, including the targets `/status` doesn't show. `<skill-dir>` is
+the directory of SKILL.md.
+
+```bash
+set -o pipefail
+enums=$(curl -sSf "https://daikin.msageha.net/openapi.json" | jq -ec '.components.schemas | {Course, FanSpeed, HumiditySetting} | map_values(.enum) | select(all(type == "array"))') &&
+  curl -sSf "https://daikin.msageha.net/api/tree" | jq -e -f "<skill-dir>/scripts/target-settings.jq" --argjson enums "$enums"
 ```
 
 ## Power ON/OFF (purpose-built; when asked, no further confirmation)
@@ -94,8 +99,8 @@ curl -sSf -X POST "https://daikin.msageha.net/api/humidify" \
 ## Course (purpose-built; when asked, no further confirmation)
 
 Values: `choices.courses.<side>` in `GET /status`, for the side named in
-`humidify` (the current side is `/status.humidify`). A course not listed there
-returns 409 without writing anything.
+`humidify`, chosen as SKILL.md describes. A course not listed there returns
+409 without writing anything.
 
 ```bash
 set -o pipefail
@@ -103,11 +108,6 @@ set -o pipefail
 curl -sSf -X POST "https://daikin.msageha.net/api/course" \
   -H "Content-Type: application/json" \
   -d '{"course": "pollen", "humidify": false}' | jq .
-
-# Manual course (needed for /fan-speed to take effect)
-curl -sSf -X POST "https://daikin.msageha.net/api/course" \
-  -H "Content-Type: application/json" \
-  -d '{"course": "manual", "humidify": false}' | jq .
 ```
 
 ## Fan Speed (purpose-built; when asked, no further confirmation)
@@ -127,8 +127,9 @@ curl -sSf -X POST "https://daikin.msageha.net/api/fan-speed" \
 
 Values: `choices.humidity_settings.<course>` in `GET /status`, for the course
 named in `course`, chosen as SKILL.md describes (the humidify-side course is
-`/status.course` while humidifying, the `/tree` lookup above while purifying
-only). A course missing there has no humidity setting (409).
+`/status.course` while humidifying, `courses.humidify` of the target settings
+while purifying only). A course missing there has no humidity setting
+(409).
 
 ```bash
 set -o pipefail

@@ -28,9 +28,6 @@ curl -sf "https://daikin.msageha.net/openapi.json" | jq -er '.paths | to_entries
 curl -sf "https://daikin.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method get --arg path /api/status
 ```
 
-Every `/info` field, and every `/status` field but `choices`, is nullable: a value the unit didn't return
-is `null`.
-
 ## Errors
 
 The OpenAPI document lists only `200` / `422`; the server also returns:
@@ -94,18 +91,19 @@ change a few seconds later, so right after one `GET /tree` still shows the
 previous course. Choose the `course` to send as SKILL.md describes.
 
 `/status` shows only the current side's `course` / `fan_speed` and the
-humidify-side course's `humidity_setting`; other targets are in `GET /tree`
+humidify-side course's `humidity_setting`. Every target is in `GET /tree`
 (paths below), where the `value` of a `course`, `fan_speed` or
-`humidity_setting` leaf is the index into the OpenAPI enum (`Course`,
-`FanSpeed`, `HumiditySetting`). commands.md resolves it to the name.
+`humidity_setting` leaf is the index into its OpenAPI enum;
+`scripts/target-settings.jq` turns them into names keyed like `choices`
+(command in commands.md).
 
 ## Raw dsiot layer (`/tree`, `/read`, `/write`)
 
 ### Properties under `adr_0100.dgc_status`
 
 `GET /tree` returns every decoded leaf of this container, keyed by these paths.
-For enum-like properties `max` is a bitmask of supported values (bit n =
-value n), not an upper bound.
+For enum-like properties `max` is a little-endian hex bitmask of supported
+values (bit n = value n; `5F00` is `0x005F`), not an upper bound.
 
 | Field                                                           | Property path                                                                     | Encoding                                                                       |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -175,4 +173,6 @@ index ≥ 11) leaves `GET /status` returning 502 until a supported value is
 restored — with the setter that writes that property where one does
 (`/humidify` for the changeover; `/course` / `/fan-speed` with `humidify` for
 either side; `/humidity-setting` with `course`), otherwise with another
-`/write`.
+`/write`. `choices` is unavailable then: take the value from the property's
+`max` in `GET /tree` (a little-endian bitmask: bit n = value n); the setter
+still answers `409` to an unsupported one.
