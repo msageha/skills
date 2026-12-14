@@ -44,6 +44,10 @@ curl -sSf "https://daikin.msageha.net/api/status" | jq '{
   power, humidify, course, fan_speed, humidity_setting
 }'
 
+# When /status answers 502: the detail names the property it can't decode
+# (--fail-with-body keeps the error body that -f drops)
+curl -sS --fail-with-body "https://daikin.msageha.net/api/status" | jq '{detail, rsc}'
+
 # Value stored in every write target (per side / per course)
 curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings'
 
@@ -98,9 +102,9 @@ set -o pipefail
 # Pollen course on the purify side (/status.humidify was false)
 curl -sSf -X POST "https://daikin.msageha.net/api/course" \
   -H "Content-Type: application/json" \
-  -d '{"course": "pollen", "humidify": false}' | jq .
-# Read back the written target
-curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.courses.purify == "pollen"'
+  -d '{"course": "pollen", "humidify": false}' | jq . &&
+  # Read back the written target, only after the write succeeded
+  curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.courses.purify == "pollen"'
 ```
 
 ## Fan Speed (purpose-built; when asked, no further confirmation)
@@ -113,9 +117,9 @@ set -o pipefail
 # Turbo on the purify side (/status.humidify was false)
 curl -sSf -X POST "https://daikin.msageha.net/api/fan-speed" \
   -H "Content-Type: application/json" \
-  -d '{"fan_speed": "turbo", "humidify": false}' | jq .
-# Read back the written target
-curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.fan_speeds.purify == "turbo"'
+  -d '{"fan_speed": "turbo", "humidify": false}' | jq . &&
+  # Read back the written target, only after the write succeeded
+  curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.fan_speeds.purify == "turbo"'
 ```
 
 ## Humidity Setting (purpose-built; when asked, no further confirmation)
@@ -129,9 +133,9 @@ set -o pipefail
 # Standard for the auto_fan course
 curl -sSf -X POST "https://daikin.msageha.net/api/humidity-setting" \
   -H "Content-Type: application/json" \
-  -d '{"humidity_setting": "standard", "course": "auto_fan"}' | jq .
-# Read back the written target
-curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.humidity_settings.auto_fan == "standard"'
+  -d '{"humidity_setting": "standard", "course": "auto_fan"}' | jq . &&
+  # Read back the written target, only after the write succeeded
+  curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.humidity_settings.auto_fan == "standard"'
 ```
 
 ## Device Info

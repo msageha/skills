@@ -170,9 +170,9 @@ changeover property, a course index ≥ 11 on the current or the humidify side,
 or a `pv` of another byte length) leaves `GET /status` returning 502 until a
 supported value is restored; a course / fan speed / humidity setting only
 `settings` uses shows as `null` there instead. Restore it — with the setter
-that writes that property where one does (`/humidify` for the changeover;
-`/course` / `/fan-speed` with `humidify` for either side; `/humidity-setting`
-with `course`), otherwise with another `/write`. `choices` is unavailable
-then: check the value against the property's `max` in `GET /tree` (a
-little-endian bitmask: bit n = value n); the setter still answers `409` to an
-unsupported one.
+that writes that property where one does (`/power` for the power; `/humidify`
+for the changeover; `/course` / `/fan-speed` with `humidify` for either side;
+`/humidity-setting` with `course`), otherwise with another `/write`. `choices`
+is unavailable then: for an enum-like property, check the value against its
+`max` in `GET /tree` (a little-endian bitmask: bit n = value n); the setter
+still answers `409` to an unsupported one.

@@ -43,7 +43,8 @@ means one of these, not an API error.
   write.
   - Side: the side the user named, else the current one (`/status.humidify`).
   - Course for the humidity, the first that applies: the course the user
-    named; the course just set for the same request (the humidify side
+    specified (by name, or e.g. "the course before the change", read before
+    changing it); the course just set for the same request (the humidify side
     follows a purify-side change only a few seconds later, so `settings` may
     still show the previous one); the humidify-side course
     (`/status.settings.courses.humidify`).
@@ -53,9 +54,10 @@ means one of these, not an API error.
   nothing is written. A course missing from `humidity_settings` has no humidity
   setting (on the MCK706A `smart` and `moist`, where the unit decides the
   humidity). A `null` list means the unit didn't report the supported
-  values: don't write that target (the server answers `502`). While
+  values or the server can't read them: don't write that target (the server answers `502`). While
   `/status` answers `502` because a property can't be decoded (`detail`
-  names it), `choices` can't be read: report it, and restore the property
+  names it; commands.md shows how to read it), `choices` can't be read:
+  report it, and restore the property
   only when the user asks, as api-reference describes (Raw dsiot layer,
   `POST /write`).
 - `POST /write` is a raw dsiot property write (`confirm: true` required,
@@ -66,8 +68,8 @@ means one of these, not an API error.
   humidity setting only `settings` uses shows as `null` there instead). So
   before `POST /write`, read the property (`GET /tree` for `dgc_status`,
   `POST /read` for other containers) and note its `pv`. For a `dgc_status`
-  property, write a `pv` of the byte length api-reference lists, since
-  `/status` treats another length as undecodable.
+  property api-reference lists, write a `pv` of the byte length listed
+  there, since `/status` treats another length as undecodable.
 - Write only a supported value. For a numeric property that is `min`..`max`
   in `/tree` (`md.mi`..`md.mx` in `/read`). For an enum-like property `max`
   (`md.mx`) isn't an upper bound but a bitmask of the supported values (bit n
