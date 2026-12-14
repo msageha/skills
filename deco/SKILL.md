@@ -48,9 +48,10 @@ means one of these, not an API error.
 - `GET` endpoints don't change settings. `GET /system/firmware` asks TP-Link
   cloud and takes a few seconds. `POST /system/log` pages the router log with
   a JSON body (`level` 1..8 from `/system/log-types`, `index`, `limit`; all
-  optional, but the body is required, so send `{}` for the defaults). It is a
-  `POST` because it first builds a log snapshot on the router (`feedback_log`
-  `build`); that changes no settings, so call it when the user asks for the log.
+  optional, but the body is required: `{}` reads every level, page 0, 100
+  entries per page). It is a `POST` because it first builds a log snapshot on
+  the router (`feedback_log` `build`); that changes no settings, so call it
+  when the user asks for the log.
 - `POST /luci/<module>/<form>/<operation>` and
   `POST /app/<controller>/<form>/<operation>` expose the operations
   catalogued from the firmware (≈540, excluding file transfer and reads
@@ -107,8 +108,8 @@ means one of these, not an API error.
   doesn't settle the target (which node, band or network). `/luci/...` /
   `/app/...` operations can change router settings (non-destructive ones run
   without `confirm`). `/raw` reaches any form, so confirm it too unless it
-  calls one of the read path + operation pairs that back the typed read
-  endpoints (listed in api-reference; for `feedback_log`, only `read`).
+  calls a path + operation pair from api-reference's table of paths the typed
+  endpoints use (for `feedback_log`, only `read`).
 - After a TMP write the router may close the TMP port while applying it; the
   next `/app/...` call or Wi-Fi read or write can get `504` for a short
   while — wait and re-read the state rather than blindly resending.

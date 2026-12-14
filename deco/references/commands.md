@@ -358,8 +358,8 @@ curl -sSf -X POST "https://deco-api.msageha.net/api/reboot" \
 
 ## Raw Passthrough (advanced)
 
-A path + operation pair that backs a typed read endpoint (listed in
-api-reference; for `feedback_log`, only `read`) is safe; for any other call, confirm first — even a `read` can
+A path + operation pair from api-reference's table of paths the typed
+endpoints use (for `feedback_log`, only `read`) is safe; for any other call, confirm first — even a `read` can
 have side effects. `/raw` reaches any form, including ones that return credentials — print only
 the fields needed.
 
