@@ -1,7 +1,7 @@
 # switch2-control API リファレンス
 
 Base URL: `https://switch2-controller.msageha.net/api`
-switch2-controller-api (VM 106 の上で、Linux の Bluetooth アダプタで Pro Controller を模し、[nuxbt](https://github.com/hannahbee91/nuxbt) で Switch 2 に入力を送る REST API) を reverse proxy が中継する。認証は無い。reverse proxy は許可した LAN の端末の IP からの接続だけを通し、`Origin` が別のサイトを指す要求を `403` で断る。Swagger UI: `https://switch2-controller.msageha.net/docs`。
+switch2-controller-api (VM 106 の上で、Linux の Bluetooth アダプタで Pro Controller を模し、Switch 2 に入力を送る REST API) を reverse proxy が中継する。認証は無い。reverse proxy は許可した LAN の端末の IP からの接続だけを通し、`Origin` が別のサイトを指す要求を `403` で断る。Swagger UI: `https://switch2-controller.msageha.net/docs`。
 
 このファイルには、OpenAPI 文書に無い事実 (アクセスの制限・ペアリングの手順・トラブルシューティング) だけを書く。マクロの例は [commands.md](commands.md) にある。field の schema は OpenAPI 文書から引く。
 
@@ -37,7 +37,7 @@ curl -sSf "https://switch2-controller.msageha.net/openapi.json" | jq -e -f "<ski
 
 1. `POST /pair` を送る。`503` が返っても待ち受けは後から作り直され (OpenAPI の `/api/pair` の `503`)、応答が途切れても待ち受けが始まっていることがあるので、どちらも `/status` で状態を確かめる。`/status` も読めなければ、待ち受けが残っているかもしれないとユーザーに伝える。
 2. 人間に、Switch 2 で「コントローラー」→「持ちかた/順番を変える」を開いてもらう。
-3. `/status` の `state` が `connected` になったら、`switch_address` (接続した機器) をユーザーに伝えて対象の Switch 2 か確かめる。対象なら `POST /press` で `a` を 1 回だけ押し、画面が閉じたことを人間に確かめてもらう。
+3. `/status` の `state` が `connected` になったら、`switch_address` (接続した機器) をユーザーに伝えて対象の Switch 2 かを確かめ、本体が「持ちかた/順番を変える」画面のままかを人間に確かめてもらう (前の接続や本体からの再接続でも `connected` になり、API の状態からは区別できないため)。どちらも確かめられたら、その `/status` の `input_epoch` を付けて `POST /press` で `a` を 1 回だけ押し (`409` なら入力が止められたか接続が替わったので、送り直さずにユーザーに伝え、送り直すかを確かめてから手順 3 の確認からやり直す)、画面が閉じたことを人間に確かめてもらう。
 4. 対象でない機器が接続したら `a` を押さない。最初に接続した機器が再接続の対象になり、そのままだと以後の入力と再接続はその機器へ向かう。そのことをユーザーに伝え、対象の Switch 2 で手順 1 からやり直すか、`POST /disconnect` で止めるかを確かめ、対象を直すまで入力も再接続もしない。
 5. ペアリングを終えずにやめるときは、`POST /disconnect` で待ち受けを止め、残った再接続の対象 (`switch_address`) をユーザーに伝える。
 
