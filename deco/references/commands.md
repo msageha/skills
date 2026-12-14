@@ -316,7 +316,7 @@ curl -sSf "https://deco-api.msageha.net/openapi.json" | jq -r '.paths | to_entri
   | select(.key | test("^/api/(luci|app)/")) | select(.key | test("<keyword>"))
   | "\(.key)\t\(.value.post["x-deco-read-only"])\t\(.value.post["x-deco-destructive"])"'
 
-# DHCP reservations
+# DHCP reservations (to change one, edit the device inventory instead: SKILL.md)
 curl -sSf -X POST "https://deco-api.msageha.net/api/luci/client/addr_reservation/getlist" \
   -H "Content-Type: application/json" -d '{}' | jq .
 
