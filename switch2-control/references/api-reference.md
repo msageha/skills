@@ -1,30 +1,34 @@
 # switch2-control API リファレンス
 
-Base URL: `http://172.16.1.106:8000/api`
-switch2-controller-api (Linux の Bluetooth アダプタで Pro Controller を模し、Switch 2 に入力を送る REST API)。認証は無い。Swagger UI: `http://172.16.1.106:8000/docs`。
+Base URL: `https://switch2-controller.msageha.net/api`
+switch2-controller-api (VM 106 の上で、Linux の Bluetooth アダプタで Pro Controller を模し、Switch 2 に入力を送る REST API) を reverse proxy が中継する。認証は無い。reverse proxy は許可した LAN の端末の IP からの接続だけを通し、`Origin` が別のサイトを指す要求を `403` で断る。Swagger UI: `https://switch2-controller.msageha.net/docs`。
 
 このファイルには、OpenAPI 文書に無い事実 (アクセスの制限・ペアリングの手順・トラブルシューティング) だけを書く。マクロの例は [commands.md](commands.md) にある。field の schema は OpenAPI 文書から引く。
 
 ## Request / response の schema
 
-`http://172.16.1.106:8000/openapi.json` (サーバーのコードから生成) に、各 endpoint の field・型・必須・既定値・enum・応答コードの意味と、接続の振る舞いが日本語の説明付きで載っている。`state` と `mode` の各値の意味は `ConnectionState` と `ConnectionMode`、マクロの書式 (入力名・`LOOP`・`HOLD`・上限) は `MacroRequest` の `macro` の説明にある。文書全体を読まず、1 操作ずつ引く:
+`https://switch2-controller.msageha.net/openapi.json` (サーバーのコードから生成) に、各 endpoint の field・型・必須・既定値・enum・応答コードの意味と、接続の振る舞いが日本語の説明付きで載っている。`state` と `mode` の各値の意味は `ConnectionState` と `ConnectionMode`、マクロの書式 (入力名・`LOOP`・`HOLD`・上限) は `MacroRequest` の `macro` の説明にある。文書全体を読まず、1 操作ずつ引く:
 
 ```bash
+set -o pipefail
 # 操作の一覧。文書の path は Base URL の path (/api) から始まる
-curl -sf "http://172.16.1.106:8000/openapi.json" | jq -er '.paths | to_entries[]
+curl -sSf "https://switch2-controller.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
   | .key as $p | .value | to_entries[] | select(.value | type == "object") | "\(.key | ascii_upcase) \($p)  \(.value.summary // "")"'
 
 # 1 操作を $ref を展開して出す (<skill-dir>: この skill の SKILL.md のあるディレクトリ)
-curl -sf "http://172.16.1.106:8000/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/macro
+curl -sSf "https://switch2-controller.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/macro
 ```
 
 ## OpenAPI 文書に無いエラー
 
-| Status | 意味                                                                                                                                                                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `Host` header が無いか解釈できないか、そのホスト名が IP アドレス・`localhost`・サーバーで許可した名前のどれでもない。Base URL の IP で接続する                                         |
-| 403    | `POST` の `Origin` header の scheme・ホスト・ポートが、要求の scheme と `Host` (ポートを含む) に一致しない (ブラウザで開いた別のサイトからの要求)。curl は `Origin` を付けないので通る |
-| 413    | body が 1 MiB を超える                                                                                                                                                                 |
+| Status | 意味                                                                                                                                                                                                    |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `Host` header のホスト名を API が許可していない。VM の `/etc/switch2-controller-api.env` の `ALLOWED_HOSTS` に `switch2-controller.msageha.net` が無い。直せるのはユーザーだけ                          |
+| 403    | HTML の本文なら reverse proxy が断った (許可していない端末の IP か、別のサイトの `Origin`)。API のエラーではない                                                                                        |
+| 403    | `POST` の `Origin` header の scheme・ホスト・ポートが、要求の scheme と `Host` (ポートを含む) に一致しない (ブラウザで開いた別のサイトからの要求)。curl は `Origin` を付けないので通る                  |
+| 413    | body が 1 MiB を超える                                                                                                                                                                                  |
+| 502    | HTML の本文なら reverse proxy が API に接続できなかったか、壊れた応答を受け取った (API か VM が止まっている・名前を引けない等)。要求が API に届いたかは分からないので、入力系なら積まれたかも分からない |
+| 504    | HTML の本文なら API が proxy の待ち時間 (300 秒) の内に応答しなかった。要求は API に届いていることがあるので、入力系なら積まれたかは分からない                                                          |
 
 `422` のうちマクロの誤りは、`detail` の `msg` に理由 (行に原因があれば行番号) が入る。
 

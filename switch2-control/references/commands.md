@@ -1,14 +1,14 @@
 # switch2-control コマンド例
 
-そのまま実行できる `curl` の例。ほかの endpoint と request / response の schema は [api-reference.md](api-reference.md) (OpenAPI 文書からの引き方と、文書に無い事実) にある。Base URL: `http://172.16.1.106:8000/api`。
+そのまま実行できる `curl` の例。ほかの endpoint と request / response の schema は [api-reference.md](api-reference.md) (OpenAPI 文書からの引き方と、文書に無い事実) にある。Base URL: `https://switch2-controller.msageha.net/api`。
 
-例は `set -o pipefail` のもとで `curl -sSf` を使う。接続できないときと HTTP status が 400 以上のときは、本文を出さずに stderr にエラーを出して非ゼロで終わる (未接続か `input_epoch` が今の値と違う `409`、入力の待ちが溢れた `429` を含む)。`/press`・`/stick`・`/macro` は成功すると `202` で `{"macro_id": ...}` を返す。`<input_epoch>` は送る入力を決めるときに読んだ `/status` の値に置き換える。`429` の後は `/status` の `pending_input_seconds` が 60 以下になるのを待って、同じ body で送り直す。タイムアウトなど結果が分からない失敗の後は、送り直す前にユーザーに確かめる (二重入力になりうる)。
+例は `set -o pipefail` のもとで `curl -sSf` を使う。接続できないときと HTTP status が 400 以上のときは、本文を出さずに stderr にエラーを出して非ゼロで終わる (未接続か `input_epoch` が今の値と違う `409`、入力の待ちが溢れた `429` を含む)。`/press`・`/stick`・`/macro` は成功すると `202` で `{"macro_id": ...}` を返す。`<input_epoch>` は送る入力を決めるときに読んだ `/status` の値に置き換える。`429` の後は `/status` の `pending_input_seconds` が 60 以下になるのを待って、同じ body で送り直す。タイムアウトや reverse proxy の `502`・`504` など結果が分からない失敗の後は、送り直す前にユーザーに確かめる (二重入力になりうる)。
 
 ## 接続状態
 
 ```bash
 set -o pipefail
-curl -sSf "http://172.16.1.106:8000/api/status" | jq '{state, mode, switch_address, player, pending_input_seconds, input_epoch, bluetooth}'
+curl -sSf "https://switch2-controller.msageha.net/api/status" | jq '{state, mode, switch_address, player, pending_input_seconds, input_epoch, bluetooth}'
 ```
 
 ## 再接続
@@ -17,7 +17,7 @@ curl -sSf "http://172.16.1.106:8000/api/status" | jq '{state, mode, switch_addre
 
 ```bash
 set -o pipefail
-curl -sSf -X POST "http://172.16.1.106:8000/api/reconnect" | jq '{state, mode, error}'
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/reconnect" | jq '{state, mode, error}'
 ```
 
 ## 入力の例について
@@ -29,11 +29,11 @@ curl -sSf -X POST "http://172.16.1.106:8000/api/reconnect" | jq '{state, mode, e
 ```bash
 set -o pipefail
 # A を 0.1 秒 (既定) 押す
-curl -sSf -X POST "http://172.16.1.106:8000/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["a"], "input_epoch": "<input_epoch>"}'
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["a"], "input_epoch": "<input_epoch>"}'
 # L と R を同時に 2 秒押し続ける
-curl -sSf -X POST "http://172.16.1.106:8000/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["l", "r"], "duration": 2, "input_epoch": "<input_epoch>"}'
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["l", "r"], "duration": 2, "input_epoch": "<input_epoch>"}'
 # 十字キーの上
-curl -sSf -X POST "http://172.16.1.106:8000/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["up"], "input_epoch": "<input_epoch>"}'
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/press" -H 'Content-Type: application/json' -d '{"buttons": ["up"], "input_epoch": "<input_epoch>"}'
 ```
 
 ## スティック
@@ -41,9 +41,9 @@ curl -sSf -X POST "http://172.16.1.106:8000/api/press" -H 'Content-Type: applica
 ```bash
 set -o pipefail
 # 左スティックを右に 0.3 秒 (既定) 倒す
-curl -sSf -X POST "http://172.16.1.106:8000/api/stick" -H 'Content-Type: application/json' -d '{"stick": "left", "x": 100, "y": 0, "input_epoch": "<input_epoch>"}'
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/stick" -H 'Content-Type: application/json' -d '{"stick": "left", "x": 100, "y": 0, "input_epoch": "<input_epoch>"}'
 # 右スティックを下に 1.5 秒倒す
-curl -sSf -X POST "http://172.16.1.106:8000/api/stick" -H 'Content-Type: application/json' -d '{"stick": "right", "x": 0, "y": -100, "duration": 1.5, "input_epoch": "<input_epoch>"}'
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/stick" -H 'Content-Type: application/json' -d '{"stick": "right", "x": 0, "y": -100, "duration": 1.5, "input_epoch": "<input_epoch>"}'
 ```
 
 ## マクロ (複数入力のシーケンス)
@@ -51,13 +51,13 @@ curl -sSf -X POST "http://172.16.1.106:8000/api/stick" -H 'Content-Type: applica
 ```bash
 set -o pipefail
 # 左スティックを右に 1 秒倒し、A と B を同時に押し、0.5 秒待って ZL と ZR を押す
-curl -sSf -X POST "http://172.16.1.106:8000/api/macro" -H 'Content-Type: application/json' \
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/macro" -H 'Content-Type: application/json' \
   -d '{"macro": "L_STICK@+100+000 1.0s\nA B 0.1s\n0.5s\nZL ZR 0.3s", "input_epoch": "<input_epoch>"}'
 # A を 3 回押す (LOOP の続く行は字下げする)
-curl -sSf -X POST "http://172.16.1.106:8000/api/macro" -H 'Content-Type: application/json' \
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/macro" -H 'Content-Type: application/json' \
   -d '{"macro": "LOOP 3\n  A 0.1s\n  0.3s", "input_epoch": "<input_epoch>"}'
 # ZL を押したまま、左スティックを右に倒して A を押す
-curl -sSf -X POST "http://172.16.1.106:8000/api/macro" -H 'Content-Type: application/json' \
+curl -sSf -X POST "https://switch2-controller.msageha.net/api/macro" -H 'Content-Type: application/json' \
   -d '{"macro": "HOLD ZL\n  L_STICK@+100+000 1.0s\n  A 0.1s", "input_epoch": "<input_epoch>"}'
 ```
 
@@ -67,5 +67,18 @@ curl -sSf -X POST "http://172.16.1.106:8000/api/macro" -H 'Content-Type: applica
 
 ```bash
 set -o pipefail
-curl -sSf -m 10 -X POST "http://172.16.1.106:8000/api/clear" -H 'Content-Type: application/json' -d '{"input_epoch": "<input_epoch>"}' | jq '{input_epoch}'
+curl -sSf -m 10 -X POST "https://switch2-controller.msageha.net/api/clear" -H 'Content-Type: application/json' -d '{"input_epoch": "<input_epoch>"}' | jq '{input_epoch}'
+```
+
+## 失敗した要求の理由を見る
+
+上の例は、失敗した要求の本文を出さない。reverse proxy の `403`・`502`・`504` と API の `400` (`Host` を許可していない) は、どの endpoint でも同じように起きるので、状態を変えない `GET /status` を `-f` なしで送り、status・content type (API は JSON、reverse proxy は `text/html`)・本文を見て見分ける。HTTP の応答が届かなかったときだけ非ゼロで終わる。入力系の `POST` は、送り直すと入力が積まれうるので、この形で送り直さない。
+
+```bash
+(
+  dir=$(mktemp -d) || exit 1
+  trap 'rm -r "$dir"' EXIT
+  curl -sS -o "$dir/body" -w '%{http_code} %{content_type}\n' "https://switch2-controller.msageha.net/api/status" || exit 1
+  head -c 2000 "$dir/body" && echo
+)
 ```
