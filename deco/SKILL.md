@@ -23,10 +23,10 @@ means one of these, not an API error.
 ## Key facts
 
 - The server reaches the router over two paths: luci (the web UI's API; the
-  typed `GET` endpoints, `/raw`, `/reboot`, `/luci/...`) and TMP (the Deco
-  app's protocol; Wi-Fi writes, `/app/...`, and part of `GET /wireless`, so
-  that read needs both). Each logs in lazily on its first call (slower) and
-  re-logs in automatically when the session expires.
+  typed `GET` endpoints, `POST /system/log`, `/raw`, `/reboot`, `/luci/...`)
+  and TMP (the Deco app's protocol; Wi-Fi writes, `/app/...`, and part of
+  `GET /wireless`, so that read needs both). Each logs in lazily on its first
+  call (slower) and re-logs in automatically when the session expires.
   Requests on each path are serialized server-side — call sequentially.
 - `band` is `band2_4` / `band5_1` / `band6`; `network` is `host` / `guest`.
 - Guest Wi-Fi: `POST /wireless` with `network: guest` and no `band` toggles
@@ -45,11 +45,13 @@ means one of these, not an API error.
   A `502` puts the router's raw answer in `detail`, which can hold the same
   secrets: on an error, print only the status and `error_code`, not the body
   (`curl -sf` prints no error body).
-- `GET` endpoints don't change settings. `GET /system/log` builds a log
-  snapshot on the router (`feedback_log` `build`) before reading it, which is
-  fine when the user asks for the log. `GET /system/firmware` asks TP-Link cloud
-  and takes a few seconds; `GET /system/log` pages the router log (`level`
-  1..8 from `/system/log-types`, `index`, `limit`).
+- `GET` endpoints don't change settings. `GET /system/firmware` asks TP-Link
+  cloud and takes a few seconds. `POST /system/log` pages the router log with
+  a JSON body (`level` 1..8 from `/system/log-types`, `index`, `limit`; all
+  optional, but the body is required: `{}` reads every level, page 0, 100
+  entries per page). It is a `POST` because it first builds a log snapshot on
+  the router (`feedback_log` `build`); that changes no settings, so call it
+  when the user asks for the log.
 - `POST /luci/<module>/<form>/<operation>` and
   `POST /app/<controller>/<form>/<operation>` expose the operations
   catalogued from the firmware (≈540, excluding file transfer and reads
@@ -106,8 +108,8 @@ means one of these, not an API error.
   doesn't settle the target (which node, band or network). `/luci/...` /
   `/app/...` operations can change router settings (non-destructive ones run
   without `confirm`). `/raw` reaches any form, so confirm it too unless it
-  calls one of the read path + operation pairs that back the typed `GET`
-  endpoints (listed in api-reference; for `feedback_log`, only `read`).
+  calls a path + operation pair from api-reference's table of paths the typed
+  endpoints use (for `feedback_log`, only `read`).
 - After a TMP write the router may close the TMP port while applying it; the
   next `/app/...` call or Wi-Fi read or write can get `504` for a short
   while — wait and re-read the state rather than blindly resending.
@@ -153,7 +155,7 @@ means one of these, not an API error.
 | Router mode / time settings / last speed test                                           | `GET /device/mode`, `/device/time`, `/device/speedtest`                                     |
 | Run a speed test                                                                        | `POST /luci/device/speedtest/write`, then poll `GET /device/speedtest`                      |
 | TP-Link cloud binding / ID login state                                                  | `GET /cloud/device-info`, `/cloud/login-status`                                             |
-| System log / firmware update check                                                      | `GET /system/log`, `GET /system/firmware`                                                   |
+| System log / firmware update check                                                      | `POST /system/log`, `GET /system/firmware`                                                  |
 | Firmware upgrade (destructive)                                                          | `GET /system/firmware` → `/luci/cloud/firmware/download` → `firmware_status/{read,upgrade}` |
 | Deco LEDs                                                                               | `POST /app/device/led/{read,write}`                                                         |
 | DHCP reservations / port forwarding / block a client                                    | `/luci/client/addr_reservation/*`, `/app/nat/vs/*`, `/luci/client/black_list/*`             |

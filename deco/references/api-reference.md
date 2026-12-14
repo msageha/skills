@@ -45,7 +45,7 @@ may still be in the full router response (`/network/wan`, `/devices`, …).
 Responses the document leaves untyped (besides the raw router ones):
 `POST /reboot` → `{"rebooting": [<MAC>, ...]}`; `POST /wireless` →
 `{"updated": {"<band>": {"<network>": {"enable": ...}}}}`; `POST /login` /
-`POST /logout` → `{"logged_in": <bool>}`; `GET /system/log` →
+`POST /logout` → `{"logged_in": <bool>}`; `POST /system/log` →
 `{"totalNum": <pages at this limit>, "currentIndex": <index>, "logList": [{"content": "..."}]}`.
 
 Units and meanings the schemas don't state:
@@ -69,9 +69,9 @@ Two paths, each with its own session and its own server-side lock (requests on
 one path queue up):
 
 - luci — the web UI's encrypted JSON API. Backs the typed `GET` endpoints,
-  `/login`, `/logout`, `/reboot`, `/raw` and `/luci/...`. Login is lazy; on
-  401/403, a login page or an empty `{"data": ""}` (another client such as
-  the web UI took the session) it re-logs in and resends once.
+  `/login`, `/logout`, `POST /system/log`, `/reboot`, `/raw` and `/luci/...`.
+  Login is lazy; on 401/403, a login page or an empty `{"data": ""}` (another
+  client such as the web UI took the session) it re-logs in and resends once.
 - TMP — the Deco app's protocol (TLS on port 30001, SPAKE2+ login with the
   owner's TP-Link ID). Backs `POST /wireless`, `POST /wireless/config`,
   `/app/...`, and the fields of `GET /wireless` that luci lacks (Wi-Fi
