@@ -104,6 +104,6 @@ the caller isn't on that list, not an API error. Pi-hole itself answers `401`
 | Update gravity / restart DNS | `POST /action/gravity`, `POST /action/restartdns`        |
 | Version / system info        | `GET /info/version`, `GET /info/system`                  |
 
-Authentication, and each endpoint's parameters, request/response schemas and behaviour: see
+Authentication, and each endpoint's parameters, request/response schemas and behavior: see
 [references/api-reference.md](references/api-reference.md). Ready-to-run curl
 examples: [references/commands.md](references/commands.md).

@@ -91,7 +91,7 @@ file directly; `/analysis/*` and `/info/status` return JSON.
 | Server status                                                   | `GET /info/status`                                                               |
 
 Other endpoints, field lists and defaults come from the server's OpenAPI
-document; how to look them up, and behaviour it doesn't show (page removal,
+document; how to look them up, and behavior it doesn't show (page removal,
 compression, OCR languages, metadata, passwords): see
 [references/api-reference.md](references/api-reference.md). Ready-to-run curl
 examples: [references/commands.md](references/commands.md).

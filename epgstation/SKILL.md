@@ -76,6 +76,6 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
 | Auto-recording rules                 | `POST /rules`, `GET /rules`, `PUT /rules/{ruleId}/enable\|disable`    |
 
 How to look up an endpoint's parameters and request/response schema in the
-OpenAPI document, behaviour it doesn't show, and the genre table: see
+OpenAPI document, behavior it doesn't show, and the genre table: see
 [references/api-reference.md](references/api-reference.md). Ready-to-run curl
 examples: [references/commands.md](references/commands.md).
