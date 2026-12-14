@@ -10,22 +10,24 @@ switch2-controller-api (VM 106 の上で、Linux の Bluetooth アダプタで P
 `https://switch2-controller.msageha.net/openapi.json` (サーバーのコードから生成) に、各 endpoint の field・型・必須・既定値・enum・応答コードの意味と、接続の振る舞いが日本語の説明付きで載っている。`state` と `mode` の各値の意味は `ConnectionState` と `ConnectionMode`、マクロの書式 (入力名・`LOOP`・`HOLD`・上限) は `MacroRequest` の `macro` の説明にある。文書全体を読まず、1 操作ずつ引く:
 
 ```bash
+set -o pipefail
 # 操作の一覧。文書の path は Base URL の path (/api) から始まる
-curl -sf "https://switch2-controller.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
+curl -sSf "https://switch2-controller.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
   | .key as $p | .value | to_entries[] | select(.value | type == "object") | "\(.key | ascii_upcase) \($p)  \(.value.summary // "")"'
 
 # 1 操作を $ref を展開して出す (<skill-dir>: この skill の SKILL.md のあるディレクトリ)
-curl -sf "https://switch2-controller.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/macro
+curl -sSf "https://switch2-controller.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/macro
 ```
 
 ## OpenAPI 文書に無いエラー
 
-| Status | 意味                                                                                                                                                                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `Host` header のホスト名を API が許可していない。VM の `/etc/switch2-controller-api.env` の `ALLOWED_HOSTS` に `switch2-controller.msageha.net` が無い。直せるのはユーザーだけ         |
-| 403    | HTML の本文なら reverse proxy が断った (許可していない端末の IP か、別のサイトの `Origin`)。API のエラーではない                                                                       |
-| 403    | `POST` の `Origin` header の scheme・ホスト・ポートが、要求の scheme と `Host` (ポートを含む) に一致しない (ブラウザで開いた別のサイトからの要求)。curl は `Origin` を付けないので通る |
-| 413    | body が 1 MiB を超える                                                                                                                                                                 |
+| Status   | 意味                                                                                                                                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400      | `Host` header のホスト名を API が許可していない。VM の `/etc/switch2-controller-api.env` の `ALLOWED_HOSTS` に `switch2-controller.msageha.net` が無い。直せるのはユーザーだけ                                |
+| 403      | HTML の本文なら reverse proxy が断った (許可していない端末の IP か、別のサイトの `Origin`)。API のエラーではない                                                                                              |
+| 403      | `POST` の `Origin` header の scheme・ホスト・ポートが、要求の scheme と `Host` (ポートを含む) に一致しない (ブラウザで開いた別のサイトからの要求)。curl は `Origin` を付けないので通る                        |
+| 413      | body が 1 MiB を超える                                                                                                                                                                                        |
+| 502・504 | HTML の本文なら reverse proxy が API から時間内に有効な応答を得られなかった (API か VM が止まっている・名前を引けない・応答が遅い等)。要求が API に届いたかは分からないので、入力系なら積まれたかも分からない |
 
 `422` のうちマクロの誤りは、`detail` の `msg` に理由 (行に原因があれば行番号) が入る。
 

@@ -2,7 +2,7 @@
 
 そのまま実行できる `curl` の例。ほかの endpoint と request / response の schema は [api-reference.md](api-reference.md) (OpenAPI 文書からの引き方と、文書に無い事実) にある。Base URL: `https://switch2-controller.msageha.net/api`。
 
-例は `set -o pipefail` のもとで `curl -sSf` を使う。接続できないときと HTTP status が 400 以上のときは、本文を出さずに stderr にエラーを出して非ゼロで終わる (未接続の `409`、入力の待ちが溢れた `429` を含む)。`/press`・`/stick`・`/macro` は成功すると `202` で `{"macro_id": ...}` を返す。`429` の後は `/status` で `state` が `connected`、`switch_address` が送る前と同じ、`pending_input_seconds` が 60 以下になるのを待って送り直す。タイムアウトなど結果が分からない失敗の後は、送り直す前にユーザーに確かめる (二重入力になりうる)。
+例は `set -o pipefail` のもとで `curl -sSf` を使う。接続できないときと HTTP status が 400 以上のときは、本文を出さずに stderr にエラーを出して非ゼロで終わる (未接続の `409`、入力の待ちが溢れた `429` を含む)。`/press`・`/stick`・`/macro` は成功すると `202` で `{"macro_id": ...}` を返す。`429` の後は `/status` で `state` が `connected`、`switch_address` が送る前と同じ、`pending_input_seconds` が 60 以下になるのを待って送り直す。タイムアウトや reverse proxy の `502`・`504` など結果が分からない失敗の後は、送り直す前にユーザーに確かめる (二重入力になりうる)。
 
 ## 接続状態
 
@@ -68,4 +68,15 @@ curl -sSf -X POST "https://switch2-controller.msageha.net/api/macro" -H 'Content
 ```bash
 set -o pipefail
 curl -sSf -X POST "https://switch2-controller.msageha.net/api/clear"
+```
+
+## 失敗した要求の理由を見る
+
+上の例は、失敗した要求の本文を出さない。reverse proxy の `403`・`502`・`504` と API の `400` (`Host` を許可していない) は、どの endpoint でも同じように起きるので、状態を変えない `GET /status` を `-f` なしで送り、status・content type (API は JSON、reverse proxy は `text/html`)・本文を見て見分ける。入力系の `POST` は、送り直すと入力が積まれうるので、この形で送り直さない。
+
+```bash
+dir=$(mktemp -d) || exit 1
+curl -sS -o "$dir/body" -w '%{http_code} %{content_type}\n' "https://switch2-controller.msageha.net/api/status"
+head -c 2000 "$dir/body"; echo
+rm -r "$dir"
 ```
