@@ -35,13 +35,13 @@ is `null`.
 
 The OpenAPI document lists only `200` / `422`; the server also returns:
 
-| Status | Meaning                                                                                                                                                                                     |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                                                                 |
-| 409    | Value not accepted by the write target (the side or course; not in `choices` of `/status`) (`DaikinUnsupportedError`); nothing is written                                                   |
-| 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value)                                                                                      |
-| 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address) |
-| 504    | Unit unreachable on the LAN (`DaikinConnectionError`)                                                                                                                                       |
+| Status | Meaning                                                                                                                                                                                                                           |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                                                                                                       |
+| 409    | Value the unit doesn't accept: for `/course`, `/fan-speed` and `/humidity-setting`, not in the write target's `choices` in `/status`; for `/humidify`, a changeover the unit lacks (`DaikinUnsupportedError`); nothing is written |
+| 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value)                                                                                                                            |
+| 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address)                                       |
+| 504    | Unit unreachable on the LAN (`DaikinConnectionError`)                                                                                                                                                                             |
 
 Requests are serialized behind a server-side lock; concurrent calls queue up.
 
@@ -59,12 +59,12 @@ lists that part per write target. The lists come from the bitmask the unit
 advertises for each property (`md.mx`), which the server also checks before
 writing:
 
-| `choices` for the target                | Write                                      |
-| --------------------------------------- | ------------------------------------------ |
-| value listed                            | Written (the unit can still answer `502`)  |
-| value not listed                        | `409`, nothing written                     |
-| course missing from `humidity_settings` | `409` (the course has no humidity setting) |
-| `null` (mask missing or unreadable)     | `502`, nothing written; don't write it     |
+| `choices` for the target                | Write                                           |
+| --------------------------------------- | ----------------------------------------------- |
+| value listed                            | Sent to the unit (`502` if the unit rejects it) |
+| value not listed                        | `409`, nothing written                          |
+| course missing from `humidity_settings` | `409` (the course has no humidity setting)      |
+| `null` (mask missing or unreadable)     | `502`, nothing written; don't write it          |
 
 On the MCK706A the courses without a humidity setting are `smart` and
 `moist`, where the unit decides the humidity. `fan_speed` only takes effect
@@ -89,9 +89,9 @@ few seconds later.
 `POST /humidity-setting` writes to the course named in `course` (default the
 humidify-side course), even while `humidify` is `false`; it applies once
 humidifying with that course. While purifying only, `/status.course` is the
-purify-side course, and the humidify side follows a course change a few
-seconds later, so `GET /tree` still shows the previous course right after
-one: name the course just set rather than reading it back.
+purify-side course, and the humidify side follows a purify-side course
+change a few seconds later, so right after one `GET /tree` still shows the
+previous course. Choose the `course` to send as SKILL.md describes.
 
 `/status` shows only the current side's `course` / `fan_speed` and the
 humidify-side course's `humidity_setting`; other targets are in `GET /tree`

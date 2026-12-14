@@ -126,10 +126,9 @@ curl -sSf -X POST "https://daikin.msageha.net/api/fan-speed" \
 ## Humidity Setting (purpose-built; when asked, no further confirmation)
 
 Values: `choices.humidity_settings.<course>` in `GET /status`, for the course
-named in `course` (the course the user named or just set; otherwise the
-humidify-side course: `/status.course` while humidifying, the `/tree` lookup
-above while purifying only). A course missing there has no humidity setting
-(409).
+named in `course`, chosen as SKILL.md describes (the humidify-side course is
+`/status.course` while humidifying, the `/tree` lookup above while purifying
+only). A course missing there has no humidity setting (409).
 
 ```bash
 set -o pipefail
