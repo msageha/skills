@@ -24,8 +24,9 @@ means one of these, not an API error.
 
 - The server reaches the router over two paths: luci (the web UI's API; the
   typed `GET` endpoints, `/raw`, `/reboot`, `/luci/...`) and TMP (the Deco
-  app's protocol; Wi-Fi writes and `/app/...`). Each logs in lazily on its
-  first call (slower) and re-logs in automatically when the session expires.
+  app's protocol; Wi-Fi writes, `/app/...`, and part of `GET /wireless`, so
+  that read needs both). Each logs in lazily on its first call (slower) and
+  re-logs in automatically when the session expires.
   Requests on each path are serialized server-side — call sequentially.
 - `band` is `band2_4` / `band5_1` / `band6`; `network` is `host` / `guest`.
 - Guest Wi-Fi: `POST /wireless` with `network: guest` and no `band` toggles
@@ -33,12 +34,13 @@ means one of these, not an API error.
   `is_separate`). The 6 GHz guest is separate, unconfigured, and uses OWE (no
   password): enabling the `band6` guest broadcasts a guest SSID with no
   password, so confirm it as an access change (below).
-- `GET /wireless` returns `ssid`/`password` base64-encoded;
-  `POST /wireless/config` takes them in plain text (the server encodes them),
-  while `/app/...` and `/raw` pass `params` as-is. Decode `ssid` for
-  display. Responses (`/wireless`, `/app/wireless/wlan/read`, VPN, PPPoE,
-  `/raw` …) can hold Wi-Fi passwords and keys: select only the fields needed
-  with jq, so a password or key never reaches your output. When the user wants
+- `GET /wireless` and `POST /wireless/config` use `ssid`/`password` in plain
+  text. The router stores them base64-encoded, and `/app/...`, `/luci/...`
+  and `/raw` return that as-is and pass `params` unchanged: encode them
+  yourself when writing there.
+  Responses (`/wireless`, `/app/wireless/wlan/read`, VPN, PPPoE, `/raw` …)
+  can hold Wi-Fi passwords and keys: select only the fields needed with jq,
+  so a password or key never reaches your output. When the user wants
   to see one, give them a command to run themselves instead of running it.
   A `502` puts the router's raw answer in `detail`, which can hold the same
   secrets: on an error, print only the status and `error_code`, not the body
@@ -107,8 +109,8 @@ means one of these, not an API error.
   calls one of the read path + operation pairs that back the typed `GET`
   endpoints (listed in api-reference; for `feedback_log`, only `read`).
 - After a TMP write the router may close the TMP port while applying it; the
-  next `/app/...` or Wi-Fi write can get `504` for a short while — wait
-  and re-read the state rather than blindly resending.
+  next `/app/...` call or Wi-Fi read or write can get `504` for a short
+  while — wait and re-read the state rather than blindly resending.
 - `POST /reboot` with `macs` omitted, `null` or `[]` reboots every node —
   when targeting specific nodes and the MAC lookup comes back empty, stop.
 - Send requests as commands.md does, with `curl -sSf` under
@@ -122,10 +124,10 @@ means one of these, not an API error.
   a 5xx, a timeout or a dropped connection the write may have taken effect:
   read the state before resending.
 - Report a write as done only after reading the new state back with the
-  matching read (`GET /wireless` for Wi-Fi, `POST /app/wireless/wlan/read` for
-  the guest-only `host_isolation` / `access_duration` / `bandwidth_limit`, the
-  form's `read` / `getlist` for
-  `/luci/...` and `/app/...` writes). A TMP write can take a moment to apply.
+  matching read (`GET /wireless` for Wi-Fi and the guest's `host_isolation`,
+  `POST /app/wireless/wlan/read` for the guest-only `access_duration` /
+  `bandwidth_limit`, the form's `read` / `getlist` for `/luci/...` and
+  `/app/...` writes). A TMP write can take a moment to apply.
 - Errors: `400` `confirm: false`, `401` router auth failure (a rejected TMP
   login persists until the server restarts with fixed credentials), `404` nothing
   to reboot / no guest band to toggle, `413` `params` too large for one TMP

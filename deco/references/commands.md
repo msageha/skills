@@ -61,12 +61,12 @@ curl -sSf "https://deco-api.msageha.net/api/clients/blocked" | jq '.[] | {name, 
 set -o pipefail
 # Enable state per band (host / guest)
 curl -sSf "https://deco-api.msageha.net/api/wireless" | jq 'to_entries
-  | map(select(.key | startswith("band")))
+  | map(select((.key | startswith("band")) and (.value | type == "object")))
   | map({band: .key, host: .value.host.enable, guest: .value.guest.enable})'
 
-# SSIDs are base64-encoded — decode when displaying (select fields; never print .password)
+# SSID and security (select fields; never print .password)
 curl -sSf "https://deco-api.msageha.net/api/wireless" \
-  | jq '.band5_1.host.ssid | @base64d'
+  | jq '.band5_1.host | {ssid, encryption_mode, enable_wpa3}'
 
 # Radio details
 curl -sSf "https://deco-api.msageha.net/api/wireless/power" | jq .
@@ -101,7 +101,7 @@ curl -sSf -X POST "https://deco-api.msageha.net/api/wireless" \
 ## Wi-Fi Config (SSID / password / channel)
 
 Briefly disconnects clients: read the band's current settings and confirm with
-current → new first (for the password, only that it changes). `ssid` / `password` in plain text — the server base64-encodes them.
+current → new first (for the password, only that it changes). `ssid` / `password` in plain text.
 Only `updated` has the password masked, so print that rather than the whole
 response. A new password doesn't go into the command: the user writes it to a
 file outside the repository (`<password-file>`), jq reads it from there and
@@ -129,11 +129,12 @@ jq .updated "$resp"
 # Read back: true / false only, neither password is printed
 curl -sSf "https://deco-api.msageha.net/api/wireless" \
   | jq -e --arg ssid '<ssid>' --rawfile pw "<password-file>" \
-    '.band5_1.guest.ssid == ($ssid | @base64) and .band5_1.guest.password == ($pw | sub("\r?\n$"; "") | @base64)'
+    '.band5_1.guest.ssid == $ssid and .band5_1.guest.password == ($pw | sub("\r?\n$"; ""))'
 ```
 
-Guest-only limits are read back with `POST /app/wireless/wlan/read` (Other
-Router Operations below), not `GET /wireless`.
+Guest-only limits (`access_duration`, `bandwidth_limit`) are read back with
+`POST /app/wireless/wlan/read` (Other Router Operations below), not
+`GET /wireless`.
 
 ```bash
 set -o pipefail
