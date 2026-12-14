@@ -14,7 +14,7 @@ metadata:
 
 LAN 内の VM で動く switch2-controller-api (Bluetooth で Pro Controller を模す REST API) を通じて、Nintendo Switch 2 にボタンとスティックの入力を送る。
 
-Base URL: `http://172.16.1.106:8000/api` (認証は無い)。ホスト名 (`*.my.home.arpa` 等) では接続しない。API は `Host` が IP アドレス・`localhost`・サーバーで許可した名前のどれでもない要求を `400` で断る。
+Base URL: `https://switch2-controller.msageha.net/api` (認証は無い)。reverse proxy は許可した LAN の端末の IP からの接続だけを通し、`Origin` が別のサイトを指す要求を断る。nginx の HTML の `403` はこれによるもので、API のエラーではない。
 
 ## 要点
 
