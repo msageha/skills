@@ -31,16 +31,21 @@ means one of these, not an API error.
 - Purpose-built controls, run without further confirmation when the user asks
   for the change: `POST /power`
   (`{"on": bool}`), `POST /humidify` (`{"on": bool}` — `true` humidify +
-  purify, `false` purify only), `POST /course` (`{"course": "<name>"}`),
-  `POST /fan-speed` (`{"fan_speed": "<name>"}`, only takes effect while
+  purify, `false` purify only), `POST /course`
+  (`{"course": "<name>", "humidify": <bool>}`), `POST /fan-speed`
+  (`{"fan_speed": "<name>", "humidify": <bool>}`, only takes effect while
   `course` is `manual`) and `POST /humidity-setting`
-  (`{"humidity_setting": "<name>"}`).
-- Name the write target in every `/course` and `/fan-speed` request
-  (`"humidify": <bool>`, the side: the current one is `/status.humidify`) and
-  `/humidity-setting` request (`"course": "<course>"`: the humidify-side
-  course is `/status.course` while humidifying; while purifying only, read it
-  from `GET /tree` as api-reference describes). Without them the server picks
-  the target when the write arrives, which can differ from the one checked.
+  (`{"humidity_setting": "<name>", "course": "<course>"}`).
+- Always send the write target (`humidify` / `course`); without it the server
+  picks the target when the write arrives, which can differ from the one
+  checked; sending `null` is the same as omitting it, so if the value to send
+  is `null` in `/status`, don't write. `humidify` is the side, the current one
+  being `/status.humidify`. `course` is the course the humidity applies to:
+  the course the user named, else the course you just set in this task, else
+  the humidify-side course — `/status.course` while
+  humidifying; while purifying only, the humidify side lags a course change by
+  a few seconds and `/status.course` is the purify side, so read it from
+  `GET /tree` (commands.md).
 - Take the value from `choices` in `GET /status` for that target:
   `courses.<side>`, `fan_speeds.<side>` (`purify` / `humidify`) or
   `humidity_settings.<course>`. A value not listed returns `409` and nothing
@@ -76,9 +81,13 @@ means one of these, not an API error.
   read the state before resending.
 - Report a write as done only after reading the new state back. `GET /status`
   shows the current side's `course` / `fan_speed` and the humidify-side
-  course's `humidity_setting`; read any other target, and the property after
-  `POST /write`, in `GET /tree` (paths in api-reference) or `POST /read`.
-- Errors: `409` value not accepted by the write target (not in `choices`),
+  course's `humidity_setting`. That `humidity_setting` confirms a humidity
+  write only while humidifying with the written course (the humidify side may
+  still hold the previous course otherwise). Read any other target by name
+  with the `GET /tree` command in commands.md, and the property after
+  `POST /write` in `GET /tree` or `POST /read`.
+- Errors: `409` value the unit doesn't accept (for course / fan speed /
+  humidity setting: not in the target's `choices`),
   `422` request validation (including a missing `confirm`), `502` unit
   returned an error or an undecodable value (`detail` + dsiot `rsc`; `200x`
   is success; a write may already have taken effect — re-read state before

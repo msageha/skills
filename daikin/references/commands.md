@@ -47,8 +47,12 @@ curl -sSf "https://daikin.msageha.net/api/status" | jq '{
 # Values each write target accepts (per side / per course)
 curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.choices'
 
-# Humidify-side course while purifying only (index into the OpenAPI Course enum)
-curl -sSf "https://daikin.msageha.net/api/tree" | jq -e '."e_1002/e_3007/p_03".value'
+# Name stored in a target /status doesn't show; here the humidify-side course.
+# For another target, set prop to its path in the /tree table of api-reference
+# and enum to its OpenAPI enum (Course / FanSpeed / HumiditySetting).
+prop=e_1002/e_3007/p_03 enum=Course
+index=$(curl -sSf "https://daikin.msageha.net/api/tree" | jq -e --arg p "$prop" '.[$p].value') &&
+  curl -sSf "https://daikin.msageha.net/openapi.json" | jq -er --arg e "$enum" --argjson i "$index" '.components.schemas[$e].enum[$i]'
 
 # Maintenance signs
 curl -sSf "https://daikin.msageha.net/api/status" | jq '{
@@ -122,9 +126,10 @@ curl -sSf -X POST "https://daikin.msageha.net/api/fan-speed" \
 ## Humidity Setting (purpose-built; when asked, no further confirmation)
 
 Values: `choices.humidity_settings.<course>` in `GET /status`, for the course
-named in `course` (the humidify-side course: `/status.course` while
-humidifying, the `/tree` read above while purifying only). A course missing
-there has no humidity setting (409).
+named in `course` (the course the user named or just set; otherwise the
+humidify-side course: `/status.course` while humidifying, the `/tree` lookup
+above while purifying only). A course missing there has no humidity setting
+(409).
 
 ```bash
 set -o pipefail

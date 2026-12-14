@@ -61,7 +61,7 @@ writing:
 
 | `choices` for the target                | Write                                      |
 | --------------------------------------- | ------------------------------------------ |
-| value listed                            | Written                                    |
+| value listed                            | Written (the unit can still answer `502`)  |
 | value not listed                        | `409`, nothing written                     |
 | course missing from `humidity_settings` | `409` (the course has no humidity setting) |
 | `null` (mask missing or unreadable)     | `502`, nothing written; don't write it     |
@@ -90,14 +90,14 @@ few seconds later.
 humidify-side course), even while `humidify` is `false`; it applies once
 humidifying with that course. While purifying only, `/status.course` is the
 purify-side course, and the humidify side follows a course change a few
-seconds later: read the humidify-side course from `GET /tree`.
+seconds later, so `GET /tree` still shows the previous course right after
+one: name the course just set rather than reading it back.
 
 `/status` shows only the current side's `course` / `fan_speed` and the
-humidify-side course's `humidity_setting`. To read back another target, read
-its property in `GET /tree` (paths below). For `course`, `fan_speed` and
-`humidity_setting`, a leaf's `value` is the index into the OpenAPI enum
-(`Course`, `FanSpeed`, `HumiditySetting`), e.g. `."e_1002/e_3007/p_03".value`
-is the humidify-side course.
+humidify-side course's `humidity_setting`; other targets are in `GET /tree`
+(paths below), where the `value` of a `course`, `fan_speed` or
+`humidity_setting` leaf is the index into the OpenAPI enum (`Course`,
+`FanSpeed`, `HumiditySetting`). commands.md resolves it to the name.
 
 ## Raw dsiot layer (`/tree`, `/read`, `/write`)
 
