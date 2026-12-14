@@ -99,6 +99,8 @@ set -o pipefail
 curl -sSf -X POST "https://daikin.msageha.net/api/course" \
   -H "Content-Type: application/json" \
   -d '{"course": "pollen", "humidify": false}' | jq .
+# Read back the written target
+curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.courses.purify == "pollen"'
 ```
 
 ## Fan Speed (purpose-built; when asked, no further confirmation)
@@ -112,6 +114,8 @@ set -o pipefail
 curl -sSf -X POST "https://daikin.msageha.net/api/fan-speed" \
   -H "Content-Type: application/json" \
   -d '{"fan_speed": "turbo", "humidify": false}' | jq .
+# Read back the written target
+curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.fan_speeds.purify == "turbo"'
 ```
 
 ## Humidity Setting (purpose-built; when asked, no further confirmation)
@@ -126,6 +130,8 @@ set -o pipefail
 curl -sSf -X POST "https://daikin.msageha.net/api/humidity-setting" \
   -H "Content-Type: application/json" \
   -d '{"humidity_setting": "standard", "course": "auto_fan"}' | jq .
+# Read back the written target
+curl -sSf "https://daikin.msageha.net/api/status" | jq -e '.settings.humidity_settings.auto_fan == "standard"'
 ```
 
 ## Device Info
@@ -170,15 +176,16 @@ curl -sSf -X POST "https://daikin.msageha.net/api/read" \
 
 Prefer `/power`, `/humidify`, `/course`, `/fan-speed`, `/humidity-setting`
 when they cover the need. `pv` is a little-endian hex string of the byte
-length the property's encoding uses (api-reference for `dgc_status`).
-Read the property first (`GET /tree` for `dgc_status`, `POST /read` for other
+length the property's encoding uses (api-reference for `dgc_status`). Read the
+property first (`GET /tree` for `dgc_status`, `POST /read` for other
 containers — go on only if the target's `rsc` is `200x` and the property
 exists) and note its `pv`; write only a supported value — within `min`..`max`
 in `/tree` (`md.mi`..`md.mx` in `/read`) for a numeric property, and for an
 enum-like one a value n whose bit is set in `max` / `md.mx`, which is then a
 bitmask (bit n = value n), not an upper bound. An undecodable value breaks
-`/status` with 502 until restored (one only `settings` uses shows as `null`). Read back afterwards. Write only a change
-the user asked for; explore unknown properties with reads.
+`/status` with 502 until restored (one only `settings` uses shows as `null`).
+Read its `pv` back afterwards. Write only a change the user asked for; explore
+unknown properties with reads.
 
 ```bash
 set -o pipefail

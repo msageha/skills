@@ -28,6 +28,14 @@ curl -sf "https://daikin.msageha.net/openapi.json" | jq -er '.paths | to_entries
 curl -sf "https://daikin.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method get --arg path /api/status
 ```
 
+A `/status` or `/info` field is `null` when the unit didn't return the value;
+`course` / `fan_speed` are also `null` while `humidify` is, since the side is
+unknown. A value in `/status.settings` is also `null` when the server can't
+decode it; an undecodable value that the top-level `course` / `fan_speed` /
+`humidity_setting` need (the current side's course and fan speed, the
+humidify-side course and its humidity setting) makes `/status` answer `502`
+instead.
+
 ## Errors
 
 The OpenAPI document lists only `200` / `422`; the server also returns:
@@ -37,7 +45,7 @@ The OpenAPI document lists only `200` / `422`; the server also returns:
 | 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                                                                                                       |
 | 409    | Value the unit doesn't accept: for `/course`, `/fan-speed` and `/humidity-setting`, not in the write target's `choices` in `/status`; for `/humidify`, a changeover the unit lacks (`DaikinUnsupportedError`); nothing is written |
 | 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value)                                                                                                                            |
-| 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address)                                       |
+| 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`null` unless the unit sent one; `200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address)      |
 | 504    | Unit unreachable on the LAN (`DaikinConnectionError`)                                                                                                                                                                             |
 
 Requests are serialized behind a server-side lock; concurrent calls queue up.
@@ -80,16 +88,11 @@ picks the side they write; `/status` reports the current side (its
 `humidify`). On the MCK706A a change on one side is mirrored to the other a
 few seconds later.
 
-`POST /humidity-setting` writes to the course named in `course` even while
-`humidify` is `false`; it applies once humidifying with that course. While purifying only, `/status.course` is the
-purify-side course, and the humidify side follows a purify-side course
-change a few seconds later, so right after one `settings.courses.humidify`
-still shows the previous course. Choose the `course` to send as SKILL.md
-describes.
-
-A value in `settings` that the server can't decode is `null` there; one the
-top-level `course` / `fan_speed` / `humidity_setting` need makes `/status`
-answer `502`.
+`POST /humidity-setting` writes to the course named in `course`, even while
+`humidify` is `false`; it applies once humidifying with that course. Because
+of the mirroring, right after a purify-side course change
+`settings.courses.humidify` still shows the previous course; choose the
+`course` to send as SKILL.md describes.
 
 ## Raw dsiot layer (`/tree`, `/read`, `/write`)
 
@@ -156,19 +159,20 @@ they cover the need. `confirm` must be the JSON `true` (`1` or `"true"` →
 422).
 
 The unit stores values outside its supported set as-is. Before writing, read
-the property — `GET /tree` for `dgc_status` (`min` / `max`),
-`POST /read` for other containers (`md.mi` / `md.mx`) — note its current
-value, and write only a supported value: within the bounds for a numeric
-property; for an enum-like one, a value n whose bit is set in `max` /
-`md.mx` (a bitmask, not an upper bound).
-Read back afterwards. To find out what a property does, read it (`/tree`, `/read`) instead of writing to it. A value
-`/status` can't decode (e.g. `01` to the changeover property, a course
-index ≥ 11 on the current side, or a `pv` of another byte length) leaves
-`GET /status` returning 502 until a supported value is restored; a course /
-fan speed / humidity setting only `settings` uses shows as `null` there
-instead. Restore it — with the setter that writes that property where one does
-(`/humidify` for the changeover; `/course` / `/fan-speed` with `humidify` for
-either side; `/humidity-setting` with `course`), otherwise with another
-`/write`. `choices` is unavailable then: take the value from the property's
-`max` in `GET /tree` (a little-endian bitmask: bit n = value n); the setter
-still answers `409` to an unsupported one.
+the property — `GET /tree` for `dgc_status` (`min` / `max`), `POST /read` for
+other containers (`md.mi` / `md.mx`) — note its current value, and write only
+a supported value: within the bounds for a numeric property; for an enum-like
+one, a value n whose bit is set in `max` / `md.mx` (a bitmask, not an upper
+bound). Read its `pv` back afterwards (`value` in `/tree` is the same for `02`
+and `0200`). To find out what a property does, read it (`/tree`, `/read`)
+instead of writing to it. A value `/status` can't decode (e.g. `01` to the
+changeover property, a course index ≥ 11 on the current or the humidify side,
+or a `pv` of another byte length) leaves `GET /status` returning 502 until a
+supported value is restored; a course / fan speed / humidity setting only
+`settings` uses shows as `null` there instead. Restore it — with the setter
+that writes that property where one does (`/humidify` for the changeover;
+`/course` / `/fan-speed` with `humidify` for either side; `/humidity-setting`
+with `course`), otherwise with another `/write`. `choices` is unavailable
+then: check the value against the property's `max` in `GET /tree` (a
+little-endian bitmask: bit n = value n); the setter still answers `409` to an
+unsupported one.

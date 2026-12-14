@@ -42,20 +42,22 @@ means one of these, not an API error.
   the one checked; if the target is unknown (e.g. `null` in `/status`), don't
   write.
   - Side: the side the user named, else the current one (`/status.humidify`).
-  - Course for the humidity: the course the user named (including "the course
-    just set" when the humidity is asked for it), else the humidify-side
-    course (`/status.settings.courses.humidify`). Right after a purify-side course
-    change the humidify side still shows the previous course for a few
-    seconds.
+  - Course for the humidity, the first that applies: the course the user
+    named; the course just set for the same request (the humidify side
+    follows a purify-side change only a few seconds later, so `settings` may
+    still show the previous one); the humidify-side course
+    (`/status.settings.courses.humidify`).
 - Take the value from `choices` in `GET /status` for that target:
   `courses.<side>`, `fan_speeds.<side>` (`purify` / `humidify`) or
-  `humidity_settings.<course>`. An enum value not listed returns `409` and nothing
-  is written. A course missing from `humidity_settings` has no humidity
+  `humidity_settings.<course>`. An enum value not listed returns `409` and
+  nothing is written. A course missing from `humidity_settings` has no humidity
   setting (on the MCK706A `smart` and `moist`, where the unit decides the
   humidity). A `null` list means the unit didn't report the supported
   values: don't write that target (the server answers `502`). While
-  `/status` answers `502`, `choices` can't be read: restore as api-reference
-  describes (Raw dsiot layer, `POST /write`).
+  `/status` answers `502` because a property can't be decoded (`detail`
+  names it), `choices` can't be read: report it, and restore the property
+  only when the user asks, as api-reference describes (Raw dsiot layer,
+  `POST /write`).
 - `POST /write` is a raw dsiot property write (`confirm: true` required,
   otherwise 422) and can change arbitrary unit settings — confirm with the
   user and prefer the purpose-built endpoints.
@@ -63,18 +65,18 @@ means one of these, not an API error.
   it return 502 until the property is restored (a course / fan speed /
   humidity setting only `settings` uses shows as `null` there instead). So
   before `POST /write`, read the property (`GET /tree` for `dgc_status`,
-  `POST /read` for other containers) and note its `pv`. Write a `pv` of the
-  byte length the property's encoding uses (api-reference for `dgc_status`,
-  else the noted `pv`'s length), since `/status` treats another length as
-  undecodable.
+  `POST /read` for other containers) and note its `pv`. For a `dgc_status`
+  property, write a `pv` of the byte length api-reference lists, since
+  `/status` treats another length as undecodable.
 - Write only a supported value. For a numeric property that is `min`..`max`
   in `/tree` (`md.mi`..`md.mx` in `/read`). For an enum-like property `max`
   (`md.mx`) isn't an upper bound but a bitmask of the supported values (bit n
   = value n, little-endian hex: `5F00` is `0x005F`): write a value n whose bit
   is set, not the mask itself.
-- After `POST /write`, read the property back. Don't write to the unit to
-  find out what a property does: explore with `GET /tree` and `POST /read`,
-  and write only a change the user asked for.
+- After `POST /write`, read the property's `pv` back (the `value` in `/tree`
+  is the same for `02` and `0200`). Don't write to the unit to find out what
+  a property does: explore with `GET /tree` and `POST /read`, and write only
+  a change the user asked for.
 - `POST /read` and `GET /tree` are read-only and safe; `POST /read` returns
   per-address dsiot errors inside a 200, so check each `rsc`.
 - Send requests as commands.md does, with `curl -sSf` under
@@ -96,9 +98,10 @@ means one of these, not an API error.
 - Errors: `409` value the unit doesn't accept (for course / fan speed /
   humidity setting: not in the target's `choices`),
   `422` request validation (including a missing `confirm`), `502` unit
-  returned an error or an undecodable value (`detail` + dsiot `rsc`; `200x`
-  is success; a write may already have taken effect — re-read state before
-  retrying), `504` unit unreachable on the LAN.
+  returned an error or an undecodable value (`detail` + dsiot `rsc`, `null`
+  unless the unit sent one; `200x` is success; a write may already have
+  taken effect — re-read state before retrying), `504` unit unreachable on
+  the LAN.
 
 ## Core operations
 
@@ -107,9 +110,9 @@ means one of these, not an API error.
 | Air & unit state (power/humidify/course/fan/humidity/sensors/signs) | `GET /status`            |
 | Turn purifier on/off                                                | `POST /power`            |
 | Humidify + purify / purify only                                     | `POST /humidify`         |
-| Change course (smart / manual / pollen / …)                         | `POST /course`           |
-| Set manual fan speed (quiet … turbo)                                | `POST /fan-speed`        |
-| Set humidity target (low / standard / high …)                       | `POST /humidity-setting` |
+| Change course                                                       | `POST /course`           |
+| Set manual fan speed                                                | `POST /fan-speed`        |
+| Set humidity target                                                 | `POST /humidity-setting` |
 | Device info (name/device_type/mac/firmware/Wi-Fi SSID & RSSI/led)   | `GET /info`              |
 | Full decoded property tree (sensor exploration)                     | `GET /tree`              |
 | Raw dsiot read (escape hatch)                                       | `POST /read`             |
