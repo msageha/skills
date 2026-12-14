@@ -72,11 +72,13 @@ curl -sSf -m 10 -X POST "https://switch2-controller.msageha.net/api/clear" -H 'C
 
 ## 失敗した要求の理由を見る
 
-上の例は、失敗した要求の本文を出さない。reverse proxy の `403`・`502`・`504` と API の `400` (`Host` を許可していない) は、どの endpoint でも同じように起きるので、状態を変えない `GET /status` を `-f` なしで送り、status・content type (API は JSON、reverse proxy は `text/html`)・本文を見て見分ける。入力系の `POST` は、送り直すと入力が積まれうるので、この形で送り直さない。
+上の例は、失敗した要求の本文を出さない。reverse proxy の `403`・`502`・`504` と API の `400` (`Host` を許可していない) は、どの endpoint でも同じように起きるので、状態を変えない `GET /status` を `-f` なしで送り、status・content type (API は JSON、reverse proxy は `text/html`)・本文を見て見分ける。HTTP の応答が届かなかったときだけ非ゼロで終わる。入力系の `POST` は、送り直すと入力が積まれうるので、この形で送り直さない。
 
 ```bash
-dir=$(mktemp -d) || exit 1
-curl -sS -o "$dir/body" -w '%{http_code} %{content_type}\n' "https://switch2-controller.msageha.net/api/status"
-head -c 2000 "$dir/body"; echo
-rm -r "$dir"
+(
+  dir=$(mktemp -d) || exit 1
+  trap 'rm -r "$dir"' EXIT
+  curl -sS -o "$dir/body" -w '%{http_code} %{content_type}\n' "https://switch2-controller.msageha.net/api/status" || exit 1
+  head -c 2000 "$dir/body" && echo
+)
 ```
