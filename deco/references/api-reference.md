@@ -37,10 +37,10 @@ the OpenAPI document; fields can vary by firmware). Model-backed responses
 (`/devices`, `/clients`, `/network/performance`, `/network/mac-clone`,
 `/wireless`, `/wireless/power`, `/device/*`, `/cloud/device-info`,
 `/system/firmware`, and the `decos` items of `/dashboard`) have the
-documented fields, all nullable, and keep unknown router fields. `/dashboard` itself is an aggregate with
-exactly its documented fields (`internet_online`, `deco_count`,
-`online_clients` and `decos` always set): a field missing there may still be
-in the full router response (`/network/wan`, `/devices`, …).
+documented fields, all nullable, and keep unknown router fields. `/dashboard`
+itself is an aggregate with exactly its documented fields (`internet_online`,
+`deco_count`, `online_clients` and `decos` always set): a field missing there
+may still be in the full router response (`/network/wan`, `/devices`, …).
 
 Responses the document leaves untyped (besides the raw router ones):
 `POST /reboot` → `{"rebooting": [<MAC>, ...]}`; `POST /wireless` →
@@ -55,7 +55,7 @@ Units and meanings the schemas don't state:
   Unix seconds.
 - `cpu_usage` / `mem_usage`: 0..1 ratio.
 - `/dashboard` `wan_ipv4`: a WAN address alone does not mean the internet is
-  reachable; `internet_online` is the router's own check.
+  reachable; check `internet_online`.
 - `/system/firmware`: a node whose `need_to_upgrade` or `software_ver` is
   `null` is unknown, not up to date.
 - `/devices` `nickname` / `custom_nickname` and `/clients` `name` are decoded
@@ -68,17 +68,17 @@ Units and meanings the schemas don't state:
 Two paths, each with its own session and its own server-side lock (requests on
 one path queue up):
 
-- luci — the web UI's encrypted JSON API. Backs the typed `GET` endpoints
-  (`GET /wireless` reads TMP too), `/login`, `/logout`, `/reboot`, `/raw`
-  and `/luci/...`. Login is lazy;
-  on 401/403, a login page or an empty `{"data": ""}` (another client such as
+- luci — the web UI's encrypted JSON API. Backs the typed `GET` endpoints,
+  `/login`, `/logout`, `/reboot`, `/raw` and `/luci/...`. Login is lazy; on
+  401/403, a login page or an empty `{"data": ""}` (another client such as
   the web UI took the session) it re-logs in and resends once.
 - TMP — the Deco app's protocol (TLS on port 30001, SPAKE2+ login with the
-  owner's TP-Link ID). Backs `/wireless` (the security fields of `GET`),
-  `POST /wireless/config` and `/app/...`. Connected on first use and
-  reconnected on the next call if dropped. After a write the router may close the TMP port while applying it;
-  requests in that window, or right after the router drops the session, get
-  `504` and are not resent.
+  owner's TP-Link ID). Backs `POST /wireless`, `POST /wireless/config`,
+  `/app/...`, and the fields of `GET /wireless` that luci lacks (Wi-Fi
+  below). Connected on first use and reconnected on the next call if
+  dropped. After a write the router may close the TMP port while applying
+  it; requests in that window, or right after the router drops the session,
+  get `504` and are not resent.
 
 `GET /health` reports both without touching the router: `logged_in` (luci) and
 `tmp_connected`; `false` just means the next call logs in.
@@ -98,17 +98,16 @@ one path queue up):
 
 ## Wi-Fi
 
-- `GET /wireless` returns `ssid` and `password` in plain text. `password` is a
-  secret: select fields so it never reaches your output; a user who wants to
-  see it runs the command themselves. The security fields of each band's
-  `host` / `guest` come from the Deco app's path, so this read fails like
-  `/app/...` when TMP is unavailable. With an automatic channel it reports the
-  channel in use, which may differ from what was written.
+- `GET /wireless` `password` is a secret: select fields so it never reaches
+  your output; a user who wants to see it runs the command themselves.
+  `encryption_mode` / `enable_wpa3` of each band's `host` / `guest` and the
+  guest's `host_isolation` come from TMP, so this read fails whenever TMP
+  does (`401`, `504` …). A `null` security field means unknown, not open
+  (`mlo` gets none from TMP).
 - Writes (`POST /wireless`, `POST /wireless/config`) go over TMP and briefly
   disconnect clients on that band: read the band's current settings first and
   confirm with current → new (for a password, only that it changes). Name the
-  bands: `network: guest` without `band` changes every non-separate band. `ssid` / `password` are
-  sent in plain text (the server encodes them).
+  bands: `network: guest` without `band` changes every non-separate band.
 - Guest Wi-Fi is per band. `POST /wireless` with `network: guest` and `band`
   omitted or `null` toggles the guest on every band whose guest isn't
   `is_separate` in `/app/wireless/wlan/read` (2.4 and 5 GHz on the BE85).
@@ -119,12 +118,11 @@ one path queue up):
 - In `POST /wireless/config`, `channel` / `channel_width` / `mode` apply to the
   whole band whatever `network` is. Of the guest-only values,
   `host_isolation` is in `GET /wireless`; `access_duration` and
-  `bandwidth_limit` come from `POST /app/wireless/wlan/read`. `null` values in `settings` are dropped
-  (they don't clear anything), so `settings` needs at least one non-null
-  field, and so does `bandwidth_limit` (`{}` → 422). Only
-  `updated.<band>.<network>.password` is masked in
-  the response; show `updated` rather than the whole body (`result` is the raw
-  router answer).
+  `bandwidth_limit` come from `POST /app/wireless/wlan/read`. `null` values
+  in `settings` are dropped (they don't clear anything), so `settings` needs
+  at least one non-null field, and so does `bandwidth_limit` (`{}` → 422).
+  Only `updated.<band>.<network>.password` is masked in the response; show
+  `updated` rather than the whole body (`result` is the raw router answer).
 
 ## POST /reboot
 
