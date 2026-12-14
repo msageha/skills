@@ -19,5 +19,5 @@
 
 ## 検証
 
-- `mise exec -- prek run --all-files` (dprint・actionlint・task-docs 同期・基本 hook) を通す。
+- `mise run pre-commit` (dprint・jactionlint・zizmor・typos・task-docs 同期・OpenAPI の写しの検査・基本 hook) を通す。
 - `scripts/install-skills.sh` を変えたら shellcheck と、一時ディレクトリでの link / copy / prune の実行で確認する。
