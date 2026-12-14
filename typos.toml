@@ -1,0 +1,9 @@
+[default]
+locale = "en-us"
+
+[default.extend-words]
+# Pi-hole の API の field 名 (Extended DNS Error) と endpoint 名 (PADD)
+ede = "ede"
+padd = "padd"
+# UPnP の一部と、Daikin の API の field 名 (pn: name)
+pn = "pn"

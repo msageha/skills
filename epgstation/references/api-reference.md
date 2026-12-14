@@ -23,7 +23,7 @@ curl -sf "https://epgstation.msageha.net/api/docs" | jq -er '.paths | to_entries
 curl -sf "https://epgstation.msageha.net/api/docs" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /schedules/search
 ```
 
-## Behaviour the OpenAPI document doesn't show or gets wrong
+## Behavior the OpenAPI document doesn't show or gets wrong
 
 - All timestamps (`startAt`, `endAt`, `searchPeriods`) are Unix time in
   milliseconds. Conversion recipes: [commands.md](commands.md#unixtimems-conversion).
