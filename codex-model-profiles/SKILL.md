@@ -1,6 +1,11 @@
 ---
 name: codex-model-profiles
 description: codex CLI の model profile (`--profile`) で既定以外のモデル (Sakana の fugu-ultra / fugu-cyber) を呼ぶ方法。ユーザーがこれらのモデルを名指ししたとき (「fugu / torafugu / sakana のモデルで考えさせて」) や、委譲先に指定したときに使う。ふだんの相談・独立レビューでの別モデルには使わない。Codex の中からは使わない。
+metadata:
+  openclaw:
+    requires:
+      bins:
+        - codex
 ---
 
 # codex の model profile で別モデルを呼ぶ

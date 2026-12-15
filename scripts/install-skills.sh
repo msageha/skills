@@ -104,32 +104,56 @@ for entry in "$dest"/*; do
   echo "pruned $entry"
 done
 
-# OpenClaw はコマンドの欠けた skill を理由を出さずに読み込まず、ほかの agent は実行の時に初めて失敗するので、
-# 配置の時に知らせる。配置は止めない (後からコマンドを入れればそのまま動き、1 つの skill の不足でほかを妨げない)。
-# 読むのは frontmatter の metadata.openclaw.requires.bins のブロック形式の列だけ
+# OpenClaw はコマンドの欠けた skill を読み込まず、ほかの agent は実行の時に初めて失敗するので、配置の時に知らせる。
+# 配置は止めない (後からコマンドを入れればそのまま動き、1 つの skill の不足でほかを妨げない)。
+
+# SKILL.md の frontmatter の metadata.openclaw.requires.bins を 1 行 1 コマンドで出す。配置に YAML の parser を
+# 要らないよう awk で読むので、読めるのはブロック形式の列 (`- <command>`) だけにし、ほかの書き方は確認が
+# 漏れたと分かるよう stderr に警告する
 required_bins() {
   awk '
+    { sub(/\r$/, "") }
     NR == 1 { if ($0 != "---") exit; next }
     $0 == "---" { exit }
     {
-      match($0, /^[[:space:]]*/)
+      match($0, /^ */)
       indent = RLENGTH
+      line = substr($0, indent + 1)
+      sub(/(^|[ \t]+)#.*/, "", line)
+      sub(/[ \t]+$/, "", line)
     }
-    in_bins && indent >= bins_indent && /^[[:space:]]*- / {
-      sub(/^[[:space:]]*- [[:space:]]*/, "")
-      sub(/[[:space:]]+$/, "")
-      gsub(/^["\047]|["\047]$/, "")
-      print
+    line == "" { next }
+    in_bins && indent >= bins_indent && line ~ /^-[ \t]/ {
+      sub(/^-[ \t]+/, "", line)
+      gsub(/^["\047]|["\047]$/, "", line)
+      print line
       next
     }
     { in_bins = 0 }
-    /^[[:space:]]*bins:[[:space:]]*$/ { in_bins = 1; bins_indent = indent }
+    match(line, /^[^:]+:/) {
+      key = substr(line, 1, RLENGTH - 1)
+      value = substr(line, RLENGTH + 1)
+      sub(/[ \t]+$/, "", key)
+      gsub(/^["\047]|["\047]$/, "", key)
+      while (depth > 0 && indents[depth] >= indent) depth--
+      keys[++depth] = key
+      indents[depth] = indent
+      path = keys[1]
+      for (i = 2; i <= depth; i++) path = path SUBSEP keys[i]
+      if (path != "metadata" SUBSEP "openclaw" SUBSEP "requires" SUBSEP "bins") next
+      if (value ~ /^ *$/) {
+        in_bins = 1
+        bins_indent = indent
+      } else {
+        print "warning: " FILENAME " lists metadata.openclaw.requires.bins in a form this script cannot read; write one \"- <command>\" per line" | "cat >&2"
+      }
+    }
   ' "$1"
 }
 
 for skill_md in "$repo"/*/SKILL.md; do
   skill="$(basename "$(dirname "$skill_md")")"
   while IFS= read -r bin; do
-    command -v "$bin" >/dev/null 2>&1 || echo "warning: $skill needs $bin (not found in PATH)" >&2
+    type -P "$bin" >/dev/null || echo "warning: $skill needs $bin (not found in PATH)" >&2
   done < <(required_bins "$skill_md")
 done
