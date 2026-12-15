@@ -42,18 +42,18 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
   `POST /rules/keyword`, `PUT` / `DELETE /rules/{ruleId}` …) can create and
   remove many reservations, which the request doesn't show: confirm it even
   when the user asked for it, saying which programs it affects.
-- Before deleting a recording or one of its files, read the recording
+- Right before deleting a recording or one of its files, read the recording
   (`GET /recorded/{recordedId}`: `isRecording`, `isProtected`,
-  `videoFiles`); unless it reads `isProtected: false`, don't delete. Deleting a recording is
-  irreversible, so name the recording when you confirm. Deleting one that is
-  still recording stops the recording first. A protected recording can't be
-  deleted until it is unprotected: don't send either deletion then
-  (`DELETE /recorded/{recordedId}` cancels the recording's encodes before it
-  fails). `DELETE /videos/{videoFileId}` deletes one file of a recording,
-  but the whole recording when it is still recording (stopping it) or when
-  the file is its last one: confirm then even when the user asked for it,
-  naming the recording. Both deletions remove the record even when removing
-  the file fails, so report the file's removal as unconfirmed.
+  `videoFiles`; for a file, the recording whose `videoFiles` lists it), and
+  send neither deletion unless it reads
+  `isProtected: false`: a protected recording can't be deleted until it is
+  unprotected, and `DELETE /recorded/{recordedId}` cancels the recording's
+  encodes before it fails. Deleting a recording is irreversible, so name the
+  recording when you confirm. Deleting one that is still recording stops the
+  recording first. `DELETE /videos/{videoFileId}` deletes one file of a
+  recording, but the whole recording when it is still recording (stopping
+  it) or when the file is its last one: confirm then even when the user
+  asked for it, naming the recording.
 - `POST /encode` requires `removeOriginal`: send `false` unless the user
   asked to delete the source file.
 - Confirm these even when the user asked for them, saying what they remove
@@ -94,7 +94,8 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
   recording or a file, read `GET /recorded/{recordedId}`: a `404` shows the
   whole recording's record is gone (a file deletion can cause it, as above),
   and a `200` without the file's ID in `videoFiles` shows that file's record
-  is gone. Neither shows the file was removed from disk.
+  is gone. The server deletes the record even when removing the file from
+  disk fails, so report the file's removal as unconfirmed.
 
 ## Core operations
 

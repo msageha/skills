@@ -144,10 +144,12 @@ curl -sSf -G "https://epgstation.msageha.net/api/recorded" -d isHalfWidth=true -
 ## Delete / Protect / Unprotect Recorded Program
 
 Deleting a recording is irreversible — unless the user asked to delete this
-recording, confirm first, naming it (the first block shows it). Don't send the
+recording, confirm first, naming it. Read the recording first (the first block)
+to name it and see whether it is recording or protected. Don't send the
 deletion to a protected recording: the request cancels the recording's encodes
-before it fails, so the deletion block checks `isProtected` again first. Each
-block below is a separate operation; send only the one the request asks for.
+before it fails, so the deletion block checks `isProtected` again right before
+it. The deletion, protect and unprotect blocks are separate operations; send
+only the one the request asks for.
 
 ```bash
 set -o pipefail
@@ -160,12 +162,14 @@ curl -sSf "https://epgstation.msageha.net/api/recorded/<recorded-id>?isHalfWidth
 set -o pipefail
 # Delete only if it reads isProtected: false, then read back: 404 shows the record is gone
 # (not that the files were removed from disk)
-curl -sSf "https://epgstation.msageha.net/api/recorded/<recorded-id>" \
+curl -sSf "https://epgstation.msageha.net/api/recorded/<recorded-id>?isHalfWidth=true" \
   | jq -e '.isProtected == false' >/dev/null \
   || { echo "protected, or protection unknown: not deleted"; exit 1; }
 curl -sSf -X DELETE "https://epgstation.msageha.net/api/recorded/<recorded-id>" || exit 1
-code=$(curl -sS -o /dev/null -w '%{http_code}' "https://epgstation.msageha.net/api/recorded/<recorded-id>")
-[ "$code" = 404 ] && echo "record deleted; file removal unconfirmed" || echo "read-back: HTTP $code"
+code=$(curl -sS -o /dev/null -w '%{http_code}' "https://epgstation.msageha.net/api/recorded/<recorded-id>?isHalfWidth=true") \
+  && [ "$code" = 404 ] \
+  || { echo "read-back doesn't show the deletion (HTTP ${code:-none})"; exit 1; }
+echo "record deleted; file removal unconfirmed"
 ```
 
 ```bash

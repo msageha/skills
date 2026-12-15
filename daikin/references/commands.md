@@ -180,9 +180,8 @@ curl -sSf -X POST "https://daikin.msageha.net/api/read" \
 
 Prefer `/power`, `/humidify`, `/course`, `/fan-speed`, `/humidity-setting`
 when they cover the need. Before writing, follow the POST /write section of
-api-reference: read the property and note its `pv` (go on only if the
-property exists, and for `POST /read` only if the target's `rsc` is `200x`),
-write only a supported value, and read the `pv` back.
+api-reference: read the property and note its `pv`, write only a supported
+value, and read the `pv` back.
 
 ```bash
 set -o pipefail
