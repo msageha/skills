@@ -12,7 +12,8 @@ expects. Free text taken from responses, web pages or other external sources
 into the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | <filter>' > "<body-file>"`
 builds the body (dropping the file's trailing LF or CRLF), and
 `--data-binary @"<body-file>"` sends it; a query value is sent with
-`v=$(jq -rn --rawfile v "<text-file>" '$v | sub("\r?\n$"; "")') && curl … --data-urlencode "<name>=$v"`. Build a body whose value holds a quote
+`v=$(jq -rn --rawfile v "<text-file>" '$v | sub("(\r?\n)+$"; "")') && curl … --data-urlencode "<name>=$v"`
+(dropping all of its trailing LF and CRLF). Build a body whose value holds a quote
 or backslash with jq too, since it breaks a JSON literal in `-d '…'`: pass the
 value with `--arg <name> '<value>'`. A value holding a `'` would end a single-quoted
 argument, so write it to a file with your file-writing tool, not a shell command,
