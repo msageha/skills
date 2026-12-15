@@ -160,12 +160,18 @@ they cover the need. `confirm` must be the JSON `true` (`1` or `"true"` →
 422).
 
 The unit stores values outside its supported set as-is. Before writing, read
-the property — `GET /tree` for `dgc_status` (`min` / `max`), `POST /read` for
-other containers (`md.mi` / `md.mx`) — note its current value, and write only
+the property at the `to` you will write — `GET /tree` for
+`/dsiot/edge/adr_0100.dgc_status` (`min` / `max`), `POST /read` for other
+containers (`md.mi` / `md.mx`; go on only if the target's `rsc` is
+`200x`) — note its current `pv`, and write only
 a supported value: within the bounds for a numeric property; for an enum-like
 one, a value n whose bit is set in `max` / `md.mx` (a bitmask, not an upper
-bound). Read its `pv` back afterwards (`value` in `/tree` is the same for `02`
-and `0200`). To find out what a property does, read it (`/tree`, `/read`)
+bound). The bounds and the mask are little-endian hex as the unit reports
+them (`5F00` is `0x005F`). Send `pv` as a hex string, numbers little-endian,
+of the byte length the property's encoding uses (the table above gives it
+for its numeric and flag properties). Write only when you know the
+property's encoding and byte length; otherwise don't write it. Read its `pv` back afterwards (`value` in
+`/tree` is the same for `02` and `0200`). To find out what a property does, read it (`/tree`, `/read`)
 instead of writing to it. A value `/status` can't decode (e.g. `01` to the
 changeover property, a course index ≥ 11 on the current or the humidify side,
 or a `pv` of another byte length) leaves `GET /status` returning 502 until a

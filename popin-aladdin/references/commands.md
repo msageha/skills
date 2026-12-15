@@ -5,10 +5,8 @@ request/response schemas, see [api-reference.md](api-reference.md): how to look
 them up in the server's OpenAPI document, and what the document leaves out. Base URL: `https://popin-aladdin.msageha.net/api`.
 Run requests sequentially — the server serializes them behind one device session.
 
-The examples call curl with `-sSf` under `set -o pipefail`: a request that
-fails (no connection, or an HTTP status of 400 or above) makes the command exit
-non-zero with the error on stderr and no body, as the success check in SKILL.md
-expects. Free text taken from responses, web pages or other external sources
+The examples call curl with `-sSf` under `set -o pipefail`, as SKILL.md
+requires. Free text taken from responses, web pages or other external sources
 (names, descriptions, URLs) goes into the body through a file, not pasted into
 the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | <filter>' > "<body-file>"`
 builds the body (dropping the file's trailing LF or CRLF), and

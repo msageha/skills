@@ -75,8 +75,9 @@ curl -sSf -m 30 "https://epgstation.msageha.net/api/docs" | jq -e -f "<skill-dir
   rule made (other than an event relay) doesn't remove it: it stays with
   `isSkip: true` (or `isOverlap: true`). Deleting a recording that is still
   recording stops the recording first; a protected recording can't be
-  deleted. Deleting a recording removes its record even when removing the
-  file fails.
+  deleted, but the request cancels the recording's encodes before it fails,
+  so don't send it then. Deleting a recording removes its record even when
+  removing the file fails.
 - `DELETE /videos/{videoFileId}` deletes one file of a recording, but the
   whole recording when it is still recording (stopping it) or when the file
   is its last one; like a recording's deletion, it removes the record even

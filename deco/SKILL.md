@@ -125,7 +125,7 @@ means one of these, not an API error.
   `set -o pipefail`. A failed connection or an HTTP status of 400 or above
   then exits non-zero and prints the error to stderr instead of the body, so
   an error body never reaches a jq filter, which would print it or turn its
-  missing fields into `null` that reads like a result. A `502` body can also hold secrets, which `-f` keeps out of your output. Treat a write
+  missing fields into `null` that reads like a result. Treat a write
   as done only when curl exited 0. A 4xx means the request was rejected and
   nothing changed: check it against the operation's schema
   (api-reference) rather than resending it to read the error. After

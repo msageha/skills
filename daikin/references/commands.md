@@ -5,10 +5,8 @@ request/response schemas, see [api-reference.md](api-reference.md): how to look
 them up in the server's OpenAPI document, and what the document leaves out. Base URL: `https://daikin.msageha.net/api`.
 Run requests sequentially — the server serializes them behind one unit session.
 
-The examples call curl with `-sSf` under `set -o pipefail`: a request that
-fails (no connection, or an HTTP status of 400 or above) makes the command exit
-non-zero with the error on stderr and no body, as the success check in SKILL.md
-expects. Free text taken from responses, web pages or other external sources
+The examples call curl with `-sSf` under `set -o pipefail`, as SKILL.md
+requires. Free text taken from responses, web pages or other external sources
 (names, descriptions, URLs) goes into the body through a file, not pasted into
 the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | <filter>' > "<body-file>"`
 builds the body (dropping the file's trailing LF or CRLF), and
@@ -181,17 +179,10 @@ curl -sSf -X POST "https://daikin.msageha.net/api/read" \
 ## Raw dsiot Write (destructive — confirm with the user first)
 
 Prefer `/power`, `/humidify`, `/course`, `/fan-speed`, `/humidity-setting`
-when they cover the need. `pv` is a little-endian hex string of the byte
-length the property's encoding uses (api-reference for `dgc_status`). Read the
-property first (`GET /tree` for `dgc_status`, `POST /read` for other
-containers — go on only if the target's `rsc` is `200x` and the property
-exists) and note its `pv`; write only a supported value — within `min`..`max`
-in `/tree` (`md.mi`..`md.mx` in `/read`) for a numeric property, and for an
-enum-like one a value n whose bit is set in `max` / `md.mx`, which is then a
-bitmask (bit n = value n), not an upper bound. An undecodable value breaks
-`/status` with 502 until restored (one only `settings` uses shows as `null`).
-Read its `pv` back afterwards. Write only a change the user asked for; explore
-unknown properties with reads.
+when they cover the need. Before writing, follow the POST /write section of
+api-reference: read the property and note its `pv` (go on only if the
+property exists, and for `POST /read` only if the target's `rsc` is `200x`),
+write only a supported value, and read the `pv` back.
 
 ```bash
 set -o pipefail

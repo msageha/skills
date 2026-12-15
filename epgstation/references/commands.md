@@ -4,10 +4,8 @@ Ready-to-run `curl` examples for common tasks. For other endpoints and for
 request/response schemas, see [api-reference.md](api-reference.md): how to look
 them up in the server's OpenAPI document, and what the document leaves out. Base URL: `https://epgstation.msageha.net/api`.
 
-The examples call curl with `-sSf` under `set -o pipefail`: a request that
-fails (no connection, or an HTTP status of 400 or above) makes the command exit
-non-zero with the error on stderr and no body, as the success check in SKILL.md
-expects. Free text taken from responses, web pages or other external sources
+The examples call curl with `-sSf` under `set -o pipefail`, as SKILL.md
+requires. Free text taken from responses, web pages or other external sources
 (names, descriptions, URLs) goes into the request through a file, not pasted
 into the command: `jq -n --rawfile v "<text-file>" '($v | sub("\r?\n$"; "")) as $v | <filter>' > "<body-file>"`
 builds the body (dropping the file's trailing LF or CRLF), and
@@ -146,11 +144,28 @@ curl -sSf -G "https://epgstation.msageha.net/api/recorded" -d isHalfWidth=true -
 ## Delete / Protect / Unprotect Recorded Program
 
 Deleting a recording is irreversible — unless the user asked to delete this
-recording, confirm first. Each command below is a separate operation; send only
-the one the request asks for.
+recording, confirm first, naming it (the first block shows it). Don't send the
+deletion to a protected recording: the request cancels the recording's encodes
+before it fails, so the deletion block checks `isProtected` again first. Each
+block below is a separate operation; send only the one the request asks for.
 
 ```bash
-curl -sSf -X DELETE "https://epgstation.msageha.net/api/recorded/<recorded-id>"
+set -o pipefail
+# The recording to delete (name, whether it is recording or protected, its files)
+curl -sSf "https://epgstation.msageha.net/api/recorded/<recorded-id>?isHalfWidth=true" \
+  | jq '{name, isRecording, isProtected, videoFiles: [.videoFiles[]? | {id, name}]}'
+```
+
+```bash
+set -o pipefail
+# Delete only if it reads isProtected: false, then read back: 404 shows the record is gone
+# (not that the files were removed from disk)
+curl -sSf "https://epgstation.msageha.net/api/recorded/<recorded-id>" \
+  | jq -e '.isProtected == false' >/dev/null \
+  || { echo "protected, or protection unknown: not deleted"; exit 1; }
+curl -sSf -X DELETE "https://epgstation.msageha.net/api/recorded/<recorded-id>" || exit 1
+code=$(curl -sS -o /dev/null -w '%{http_code}' "https://epgstation.msageha.net/api/recorded/<recorded-id>")
+[ "$code" = 404 ] && echo "record deleted; file removal unconfirmed" || echo "read-back: HTTP $code"
 ```
 
 ```bash

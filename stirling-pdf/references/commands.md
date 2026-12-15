@@ -159,11 +159,14 @@ language to send is installed; if one the user needs is missing, say so
 instead of running OCR without it.
 
 ```bash
+set -o pipefail
 # Installed languages
 curl -sSf "https://pdf-tools.msageha.net/api/v1/ui-data/ocr-pdf" | jq -c .languages
+```
 
-# Japanese + English OCR, only if both are installed
+```bash
 set -o pipefail
+# Japanese + English OCR, only if both are installed
 curl -sSf "https://pdf-tools.msageha.net/api/v1/ui-data/ocr-pdf" \
   | jq -e '.languages | index("jpn") and index("eng")' >/dev/null \
   || { echo "jpn or eng not installed (or the list couldn't be read)"; exit 1; }
@@ -174,8 +177,14 @@ curl -sSf -X POST "https://pdf-tools.msageha.net/api/v1/misc/ocr-pdf" \
   -F "ocrType=skip-text" \
   -F "ocrRenderType=hocr" \
   -o "<ocr-pdf-output>"
+```
 
-# Force OCR on all pages. With a single language, a missing one fails with 400 instead of being dropped
+```bash
+set -o pipefail
+# Force OCR on all pages, only if jpn is installed
+curl -sSf "https://pdf-tools.msageha.net/api/v1/ui-data/ocr-pdf" \
+  | jq -e '.languages | index("jpn")' >/dev/null \
+  || { echo "jpn not installed (or the list couldn't be read)"; exit 1; }
 curl -sSf -X POST "https://pdf-tools.msageha.net/api/v1/misc/ocr-pdf" \
   -F "fileInput=@<input-file>" \
   -F "languages=jpn" \
