@@ -82,7 +82,8 @@ curl -sSf -X POST "https://pdf-tools.msageha.net/api/v1/convert/html/pdf" \
 # Internet URLs only: private network, loopback and .local hosts are rejected with a
 # 303 redirect (Location: ...?error=error.urlNotReachable), which -f doesn't treat as an error
 # noclobber makes the final redirect fail instead of overwriting an existing <url-pdf-output>.
-# A URL with credentials or a token goes in a file the user writes: -F 'urlInput=<<url-file>'
+# A URL with credentials or a token goes in a file the user writes, read with
+# -F 'urlInput=<<url-file>' after the trailing-newline check of the password example below
 tmp=$(mktemp) || exit 1; trap 'rm -f "$tmp"' EXIT
 code=$(curl -sS -X POST "https://pdf-tools.msageha.net/api/v1/convert/url/pdf" \
   --form-string 'urlInput=<url>' \

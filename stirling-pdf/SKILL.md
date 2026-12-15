@@ -30,20 +30,22 @@ file directly; `/analysis/*` and `/info/status` return JSON.
   `-w '%{http_code}'`, as in the URL-to-PDF example.
   Exception: `/convert/url/pdf` rejects a URL with a `303` redirect, which
   `-f` passes — check that the status is `200` there.
-- Passwords don't go into the command: the user writes the password to a file
-  outside the repository, and curl reads it with `-F 'password=<<password-file>'`
-  (the `<` makes curl send the file's content). A trailing newline would become
-  part of the password, so check first that the file doesn't end with one,
-  without printing it (`[ "$(tail -c 1 "<password-file>" | wc -l)" -eq 0 ]`),
-  and ask the user to delete the file afterwards.
+- Passwords and a source URL with credentials or a token in it (`urlInput`)
+  don't go into the command: the user writes the value to a file outside the
+  repository, and curl reads it with `-F '<field>=<<secret-file>'` (the `<`
+  makes curl send the file's content). The server doesn't trim it, so a
+  trailing newline would become part of the value: check first that the file
+  doesn't end with one, without printing it
+  (`[ "$(tail -c 1 "<secret-file>" | wc -l)" -eq 0 ]`), and ask the user to
+  delete the file afterwards.
 - Send other user-supplied text (`stampText`, metadata) with
-  `--form-string` in single quotes (write a `'` in the value as `'\''`): `-F`
-  reads a value starting with `@` or `<` as a local file and splits off
-  `;type=…`, and double quotes expand `$` and backticks. Text taken from web
-  pages, responses or other external sources goes through a file instead:
-  `-F '<field>=<<text-file>'` (a trailing newline becomes part of the value).
-  So does a source URL with credentials or a token in it (`urlInput`), which
-  the user writes to the file.
+  `--form-string` in single quotes: `-F` reads a value starting with `@` or
+  `<` as a local file and splits off `;type=…`, and double quotes expand `$`
+  and backticks. A value holding a `'` would end the single quote, so write it
+  to a file with your file-writing tool, not a shell command; text taken from
+  web pages, responses or other external sources goes through a file too.
+  `v=$(jq -rn --rawfile v "<text-file>" '$v | sub("(\r?\n)+$"; "")') && curl … --form-string "<field>=$v"`
+  sends a file's text (dropping its trailing line breaks, LF or CRLF).
 - curl reads `,` and `;` in a `-F` file path as separators: when a path holds
   them (or `"`), quote it for curl inside the argument
   (`-F 'fileInput=@"<path>"'`, with `"` and `\` in the path escaped by `\`).
