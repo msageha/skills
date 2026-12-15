@@ -8,10 +8,8 @@ endpoint except `/health` queries Panasonic's cloud, so run requests
 sequentially, and fetch a response once and read it from the saved file
 instead of requesting it again per question.
 
-The examples call curl with `-sSf` under `set -o pipefail`: a request that
-fails (no connection, or an HTTP status of 400 or above) makes the command exit
-non-zero with the error on stderr and no body, as the success check in SKILL.md
-expects. `-m 30` stops waiting a little after the server's own 25-second
+The examples call curl with `-sSf` under `set -o pipefail`, as SKILL.md
+requires. `-m 30` stops waiting a little after the server's own 25-second
 deadline. Responses and their headers (`-D`) go to files in one temporary
 directory, so later steps read the saved copy and a `503`'s `Retry-After` is
 at hand without another request. Each block runs on its own: it sets the

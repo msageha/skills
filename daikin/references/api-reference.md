@@ -160,20 +160,32 @@ they cover the need. `confirm` must be the JSON `true` (`1` or `"true"` →
 422).
 
 The unit stores values outside its supported set as-is. Before writing, read
-the property — `GET /tree` for `dgc_status` (`min` / `max`), `POST /read` for
-other containers (`md.mi` / `md.mx`) — note its current value, and write only
-a supported value: within the bounds for a numeric property; for an enum-like
-one, a value n whose bit is set in `max` / `md.mx` (a bitmask, not an upper
-bound). Read its `pv` back afterwards (`value` in `/tree` is the same for `02`
-and `0200`). To find out what a property does, read it (`/tree`, `/read`)
-instead of writing to it. A value `/status` can't decode (e.g. `01` to the
-changeover property, a course index ≥ 11 on the current or the humidify side,
-or a `pv` of another byte length) leaves `GET /status` returning 502 until a
-supported value is restored; a course / fan speed / humidity setting only
-`settings` uses shows as `null` there instead. Restore it — with the setter
-that writes that property where one does (`/power` for the power; `/humidify`
-for the changeover; `/course` / `/fan-speed` with `humidify` for either side;
-`/humidity-setting` with `course`), otherwise with another `/write`. `choices`
-is unavailable then: for an enum-like property, check the value against its
-`max` in `GET /tree` (a little-endian bitmask: bit n = value n); the setter
-still answers `409` to an unsupported one.
+the property at the `to` you will write — `GET /tree` for
+`/dsiot/edge/adr_0100.dgc_status` (`min` / `max`), `POST /read` for other
+containers (`md.mi` / `md.mx`) — and go on only if the property is there (and,
+for `/read`, the target's `rsc` is `200x`). Note its current `pv`, and write
+only a supported value: within the bounds for a numeric property; for an
+enum-like one, a value n whose bit is set in `max` / `md.mx` (a bitmask, not
+an upper bound). The bounds and the mask are little-endian hex as the unit
+reports them (`5F00` is `0x005F`). A bit set in `max` doesn't mean `/status`
+can decode the value, so prefer the setter for a property one writes (below).
+Send `pv` as a hex string, numbers little-endian, of the byte length the
+property's encoding uses (the table above gives it for its numeric and flag
+properties). Don't write a property whose encoding, byte length or supported
+values you can't tell from these. Read its `pv` back afterwards (`value` in
+`/tree` is the same for `02` and `0200`). To find out what a property does,
+read it (`/tree`, `/read`) instead of writing to it.
+
+A value `/status` can't decode (e.g. `01` to the changeover property, a course
+index ≥ 11 on the current or the humidify side, or a `pv` of another byte
+length) leaves `GET /status` returning 502 until a supported value is
+restored; a course / fan speed / humidity setting only `settings` uses shows
+as `null` there instead. When the user asks to restore it, do so with the
+setter that writes that property where one does (`/power` for the power;
+`/humidify` for the changeover; `/course` / `/fan-speed` with `humidify` for
+either side; `/humidity-setting` with `course`), otherwise with another
+`/write` under the conditions above; if they don't settle a value to write,
+report that instead of writing. While `/status` answers 502, `choices` is
+unavailable: for an enum-like property, check the value against its `max` in
+`GET /tree` (a little-endian bitmask: bit n = value n); the setter still
+answers `409` to an unsupported one.

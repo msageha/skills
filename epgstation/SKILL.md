@@ -31,29 +31,31 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
 - `allowEndLack: true` (used in the examples) lets a reservation lose its
   last minutes when it overlaps another recording; set it as the user wants.
 - Genre IDs follow ARIB STD-B10 (see references/api-reference.md for the table).
-- A reservation, a deletion of a reservation or recording, or a protect /
-  unprotect the user asked for, with its target settled, runs without asking
-  again. Confirm once when you chose it yourself or when the request doesn't
-  settle the target. Adding, editing, enabling, disabling or deleting a rule
-  can create and remove many reservations, which the request doesn't show:
-  confirm it, saying which programs it affects. Deleting a recording is
-  irreversible, so name the recording when you confirm. Deleting a recording
-  that is still recording stops the recording first, and a protected one
-  can't be deleted until it is unprotected.
+- A `GET` and `POST /schedules/search` only read (a `/streams/...` `GET`
+  starts a stream; open one only when the user wants to watch). Any other
+  request the user asked for, with
+  its target settled, runs without asking again (a reservation, deleting a
+  reservation or recording, protect / unprotect included), except the ones
+  the bullets below confirm even when asked. Confirm once when you chose it
+  yourself or when the request doesn't settle the target.
+- Adding, editing, enabling, disabling or deleting a rule (`POST /rules`,
+  `POST /rules/keyword`, `PUT` / `DELETE /rules/{ruleId}` …) can create and
+  remove many reservations, which the request doesn't show: confirm it even
+  when the user asked for it, saying which programs it affects.
+- Right before deleting a recording or one of its files, read the recording
+  (`GET /recorded/{recordedId}`: `isRecording`, `isProtected`,
+  `videoFiles`; for a file, the recording whose `videoFiles` lists it), and
+  send neither deletion unless it reads
+  `isProtected: false`: a protected recording can't be deleted until it is
+  unprotected, and `DELETE /recorded/{recordedId}` cancels the recording's
+  encodes before it fails. Deleting a recording is irreversible, so name the
+  recording when you confirm. Deleting one that is still recording stops the
+  recording first. `DELETE /videos/{videoFileId}` deletes one file of a
+  recording, but the whole recording when it is still recording (stopping
+  it) or when the file is its last one: confirm then even when the user
+  asked for it, naming the recording.
 - `POST /encode` requires `removeOriginal`: send `false` unless the user
   asked to delete the source file.
-- A `GET` only reads (a `/streams/...` `GET` starts a stream; open one only
-  when the user wants to watch). Any other method, whether the table lists
-  it or not, runs without asking again when the user asked for it with its
-  target settled; confirm once when you chose it yourself or when the
-  request doesn't settle the target. The confirmations above and below still
-  apply (e.g. `POST /rules/keyword` adds a rule).
-- `DELETE /videos/{videoFileId}` deletes one file of a recording, but the
-  whole recording when it is still recording (stopping it) or when the file
-  is its last one: confirm then, naming the recording. It fails on a
-  protected recording. Like a recording's deletion, it removes the record
-  even when removing the file fails, so report the file's removal as
-  unconfirmed.
 - Confirm these even when the user asked for them, saying what they remove
   or stop:
   - `POST /recorded/cleanup` irreversibly deletes every file in the
@@ -88,10 +90,12 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
   (e.g. sending a link to Kodi), report the request as accepted only.
   Deleting a manual reservation makes `GET /reserves/{reserveId}` return
   `404`; deleting one a rule made (other than an event relay) keeps it with
-  `isSkip: true` (or `isOverlap: true`). After deleting a recording, a `404` from
-  `GET /recorded/{recordedId}` shows the record is gone, not that the file
-  was removed (the server deletes the record even when removing the file
-  fails), so report the file's removal as unconfirmed.
+  `isSkip: true` (or `isOverlap: true`). After either deletion of a
+  recording or a file, read `GET /recorded/{recordedId}`: a `404` shows the
+  whole recording's record is gone (a file deletion can cause it, as above),
+  and a `200` without the file's ID in `videoFiles` shows that file's record
+  is gone. The server deletes the record even when removing the file from
+  disk fails, so report the file's removal as unconfirmed.
 
 ## Core operations
 

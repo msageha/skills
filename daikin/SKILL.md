@@ -68,23 +68,13 @@ means one of these, not an API error.
   `POST /write`).
 - `POST /write` is a raw dsiot property write (`confirm: true` required,
   otherwise 422) and can change arbitrary unit settings — confirm with the
-  user and prefer the purpose-built endpoints.
-- The unit stores out-of-range values as-is; one `/status` can't decode makes
-  it return 502 until the property is restored (a course / fan speed /
-  humidity setting only `settings` uses shows as `null` there instead). So
-  before `POST /write`, read the property (`GET /tree` for `dgc_status`,
-  `POST /read` for other containers) and note its `pv`. For a `dgc_status`
-  property api-reference lists, write a `pv` of the byte length listed
-  there, since `/status` treats another length as undecodable.
-- Write only a supported value. For a numeric property that is `min`..`max`
-  in `/tree` (`md.mi`..`md.mx` in `/read`). For an enum-like property `max`
-  (`md.mx`) isn't an upper bound but a bitmask of the supported values (bit n
-  = value n, little-endian hex: `5F00` is `0x005F`): write a value n whose bit
-  is set, not the mask itself.
-- After `POST /write`, read the property's `pv` back (the `value` in `/tree`
-  is the same for `02` and `0200`). Don't write to the unit to find out what
-  a property does: explore with `GET /tree` and `POST /read`, and write only
-  a change the user asked for.
+  user and prefer the purpose-built endpoints. The unit stores an
+  unsupported value as-is, and one `/status` can't decode makes it answer
+  `502` until the property is restored, so before any `/write` follow the
+  POST /write section of api-reference (read the property first, write only
+  a supported value of the right byte length, read its `pv` back). Don't
+  write to the unit to find out what a property does: explore with
+  `GET /tree` and `POST /read`, and write only a change the user asked for.
 - `POST /read` and `GET /tree` are read-only and safe; `POST /read` returns
   per-address dsiot errors inside a 200, so check each `rsc`.
 - Send requests as commands.md does, with `curl -sSf` under
