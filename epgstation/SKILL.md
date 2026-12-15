@@ -42,24 +42,32 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
   can't be deleted until it is unprotected.
 - `POST /encode` requires `removeOriginal`: send `false` unless the user
   asked to delete the source file.
-- Operations the table doesn't list: a `GET` only reads (a `/streams/...`
-  `GET` starts a stream; open one only when the user wants to watch). Any
-  other method the user asked for, with its target settled, runs without
-  asking again; confirm once when you chose it yourself. The confirmations
-  above still apply (e.g. `POST /rules/keyword` adds a rule).
-  `DELETE /videos/{videoFileId}` deletes the whole recording when it is
-  still recording (stopping it) or when the file is its last one: confirm
-  then, naming the recording. It fails on a protected recording. Like a recording's deletion, it removes the record
+- A `GET` only reads (a `/streams/...` `GET` starts a stream; open one only
+  when the user wants to watch). Any other method, whether the table lists
+  it or not, runs without asking again when the user asked for it with its
+  target settled; confirm once when you chose it yourself or when the
+  request doesn't settle the target. The confirmations above and below still
+  apply (e.g. `POST /rules/keyword` adds a rule).
+- `DELETE /videos/{videoFileId}` deletes one file of a recording, but the
+  whole recording when it is still recording (stopping it) or when the file
+  is its last one: confirm then, naming the recording. It fails on a
+  protected recording. Like a recording's deletion, it removes the record
   even when removing the file fails, so report the file's removal as
-  unconfirmed. Confirm these even when asked, saying what they remove:
-  `POST /recorded/cleanup` deletes, irreversibly, every file in the recording
-  directories that EPGStation has no record of (files placed there by hand
-  included), and the records of video files that are missing on disk (except
-  in protected recordings), which deletes the whole recording when it is
-  still recording or the file was its last one; `POST /thumbnails/cleanup` does the same for thumbnails; and
-  `DELETE /streams` stops every stream, other viewers' included. Their `200`
-  doesn't show which files were removed (failures only reach the server log),
-  and no `GET` lists them: report the files' removal as unconfirmed.
+  unconfirmed.
+- Confirm these even when the user asked for them, saying what they remove
+  or stop:
+  - `POST /recorded/cleanup` irreversibly deletes every file in the
+    recording directories that EPGStation has no record of (files placed
+    there by hand included), and the records of video files missing on disk
+    (except in protected recordings), which deletes the whole recording when
+    it is still recording or the file was its last one.
+  - `POST /thumbnails/cleanup` deletes thumbnail files EPGStation has no
+    record of, and the records of missing thumbnail files.
+  - `DELETE /streams` stops every stream, other viewers' included.
+
+  The cleanups answer `200` without saying which files they removed
+  (failures only reach the server log), and no `GET` lists them: report the
+  files' removal as unconfirmed.
 - Send requests as commands.md does, with `curl -sSf` under
   `set -o pipefail`. A failed connection or an HTTP status of 400 or above
   then exits non-zero and prints the error to stderr instead of the body, so

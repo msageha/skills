@@ -77,11 +77,13 @@ file directly; `/analysis/*` and `/info/status` return JSON.
   (stored files and their shares under `/storage`, settings under `/admin`,
   users, teams, integrations, processing folders). Call one only when the
   user asks for that operation, and confirm it first, saying what it changes
-  or deletes. An operation whose description says it sends the document or
-  its text elsewhere, or shares or notifies others (external integrations, AI
-  tools, signing sessions with participants), likewise needs the user's
-  request and a confirmation naming what is sent and to whom; read the
-  description of an operation outside the table before calling it.
+  or deletes. An operation that sends the document or its text elsewhere,
+  or shares or notifies others (external integrations, AI tools, signing
+  sessions with participants), likewise needs the user's request and a
+  confirmation naming what is sent and to whom. Before calling an operation
+  outside the table, read its description: if it doesn't show that the
+  operation only processes the upload here and returns the result, treat it
+  as one that sends.
 - Report the result only after checking the output file: its page count
   (`POST /analysis/page-count`) for page operations, and for a PDF you
   deliver, its rendered pages (`pdftoppm`, or `pypdfium2` without Poppler):

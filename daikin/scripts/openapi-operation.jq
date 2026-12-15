@@ -1,5 +1,5 @@
 # Prints one operation of an OpenAPI 3 document with every local $ref inlined.
-# Usage: curl -sf <document URL> | jq -e -f openapi-operation.jq --arg method <method> --arg path <path>
+# Usage: jq -e -f openapi-operation.jq --arg method <method> --arg path <path> [<OpenAPI JSON file>]
 # <path> is a key of the document's `paths`, exactly as written there.
 # Each REST skill ships an identical copy of this file; edit them together.
 . as $root

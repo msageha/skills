@@ -87,9 +87,11 @@ curl -sSf -m 30 "https://epgstation.msageha.net/api/docs" | jq -e -f "<skill-dir
 - `POST /recorded/cleanup` deletes every file in the recording directories
   that EPGStation has no record of (files placed there by hand included), and
   the records of video files missing on disk (deleting the recording as
-  `DELETE /videos/{videoFileId}` does, and skipping protected recordings). `POST /thumbnails/cleanup` does the
-  same for the thumbnail directory. Both answer `200` without saying what
-  they removed; failures to remove a file only reach the server log.
+  `DELETE /videos/{videoFileId}` does, and skipping protected recordings).
+  `POST /thumbnails/cleanup` deletes thumbnail files EPGStation has no record
+  of, and the records of missing thumbnail files. Both answer `200` without
+  saying what they removed; failures to remove a file only reach the server
+  log.
 
 ## Genre IDs (ARIB STD-B10)
 

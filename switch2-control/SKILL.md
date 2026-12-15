@@ -18,7 +18,7 @@ Base URL: `https://switch2-controller.msageha.net/api` (認証は無い)。rever
 
 ## 要点
 
-- 下の表はよく使う操作と endpoint の対応で、各操作が受け取る値と返す値は live の OpenAPI 文書が正となる。この作業でまだ引いていない操作を呼ぶ前に、その parameter・body・応答を文書で確かめ (引き方は api-reference)、ここの例と文書が食い違えば文書に従う。表に無い操作も文書から探す。
+- 下の表はよく使う操作と endpoint の対応で、各操作が受け取る値と返す値は live の OpenAPI 文書が正となる。この作業でまだ引いていない操作を呼ぶ前に、その parameter・body・応答を文書で確かめ (引き方は api-reference)、ここの例と文書が食い違えば文書に従う。表に無い操作も文書から探す。ただし、入力を止める `POST /clear` は、文書を引くのを待たずに commands.md の形で送る (取得を待つ間も入力は進むため)。
 - 接続状態は `GET /status` で判定する。`state` が `connected` のときだけ入力を受け付け、ほかの状態では入力系 (`/clear` を除く) が `409` を返す。`mode` は API が保とうとしている接続 (`reconnect` / `pairing` / `stopped`)、`switch_address` は再接続の対象の Switch で、どちらも今の接続の状態ではない。各値の意味は OpenAPI 文書にある (api-reference)。
 - 接続状態を聞かれただけなら、`GET /status` で観測した状態を答え、何も変えない。
 - `mode` が `reconnect` なら、接続が切れても API が自動で接続し直す。接続の復旧を頼まれたときか、頼まれた入力に要るのに `connected` でないときは、`mode` で分ける。
