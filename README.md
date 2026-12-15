@@ -24,6 +24,8 @@
 
 `install-openclaw` は、git が追跡しているファイルだけをコピーする (git に追加していない skill があれば、配置せずに止まる)。配置したコピーには配置元を書いた印 (`.installed-from`) を置く。印のあるコピーは実行のたびに置き換わるので、配置先で足したファイルは残らない。配置先に印の無い同名のディレクトリ (別の方法で置いた skill) があれば上書きせずに止まるので、そのディレクトリを消してから実行し直す。link の `install-*` も、配置先に他所を指す同名の symlink があれば止まる。
 
+どの `install-*` も、配置の後に、各 skill が SKILL.md の `metadata.openclaw.requires.bins` に挙げたコマンド (`curl`・`jq` 等) が PATH にあるかを確かめ、無ければ skill 名とコマンド名を warning として出す。配置は止めないので、出たコマンドを入れれば、配置し直さずにその skill が動く。
+
 ## タスク
 
 タスクは `mise run <task>` で実行する。`mise.toml` の `[tasks]` を変更した場合は
