@@ -18,6 +18,12 @@ file directly; `/analysis/*` and `/info/status` return JSON.
 
 ## Key facts
 
+- The table below maps common tasks to endpoints; the live OpenAPI document
+  is the source for what each operation takes and returns. Before calling an
+  operation, look up its parameters, body and response there (api-reference
+  shows how) unless you already did in this task, and follow the document,
+  with the corrections in api-reference, where an example here differs from
+  it. Find a task the table doesn't list there too.
 - Auth is deployment-dependent: requests to this instance don't need an
   `X-API-KEY` header, but if login is ever enabled, add one or requests get a
   401.
@@ -61,11 +67,23 @@ file directly; `/analysis/*` and `/info/status` return JSON.
   rather than resending it.
 - `merge-pdfs` with `removeCertSign=true` flattens signature fields in the
   result: send it only when the user wants signatures removed.
-- The output goes to a new file and the input stays, so run what the user
-  asked for. Confirm once when the request doesn't settle which pages or
-  files, or when an order you built drops pages (`remove-pages`, a
+- For a file-processing operation (it takes the upload and returns the
+  result), the output goes to a new file and the input stays, so run what
+  the user asked for. Confirm once when the request doesn't settle which
+  pages or files, or when an order you built drops pages (`remove-pages`, a
   `rearrange-pages` order that leaves pages out, or its `customMode`
   `REMOVE_FIRST` / `REMOVE_LAST` / `REMOVE_FIRST_AND_LAST`).
+- The document also has operations that change state kept on the server
+  (stored files and their shares under `/storage`, settings under `/admin`,
+  users, teams, integrations, processing folders). Call one only when the
+  user asks for that operation, and confirm it first, saying what it changes
+  or deletes. An operation that sends the document or its text elsewhere,
+  or shares or notifies others (external integrations, AI tools, signing
+  sessions with participants), likewise needs the user's request and a
+  confirmation naming what is sent and to whom. Before calling an operation
+  outside the table, read its description: if it doesn't show that the
+  operation only processes the upload here and returns the result, treat it
+  as one that sends.
 - Report the result only after checking the output file: its page count
   (`POST /analysis/page-count`) for page operations, and for a PDF you
   deliver, its rendered pages (`pdftoppm`, or `pypdfium2` without Poppler):

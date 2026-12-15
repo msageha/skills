@@ -22,14 +22,15 @@ request fields, enums and response models, with descriptions in Japanese. Look
 up one operation instead of reading the whole document:
 
 ```bash
+set -o pipefail
 # List operations (the luci / app ones are in commands.md). Paths in the document
 # start with /api, the Base URL's path
-curl -sf "https://deco-api.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
+curl -sSf -m 30 "https://deco-api.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
   | select(.key | test("^/api/(luci|app)/") | not)
   | .key as $p | .value | to_entries[] | select(.value | type == "object") | "\(.key | ascii_upcase) \($p)  \(.value.summary // "")"'
 
 # One operation with its $refs inlined (<skill-dir>: the directory of this skill's SKILL.md)
-curl -sf "https://deco-api.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/wireless/config
+curl -sSf -m 30 "https://deco-api.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/wireless/config
 ```
 
 Most `GET` endpoints return the decrypted router response as-is (untyped in

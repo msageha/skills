@@ -17,6 +17,12 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
 
 ## Key facts
 
+- The table below maps common tasks to endpoints; the server's OpenAPI
+  document is the source for what each operation takes and returns. Before
+  calling an operation, look up its parameters, body and response there
+  (api-reference shows how) unless you already did in this task, and follow
+  the document, with the corrections in api-reference, where an example here
+  differs from it. Find a task the table doesn't list there too.
 - All timestamps are Unix time in milliseconds, not seconds.
 - Pass `isHalfWidth=true` (a query parameter, or a field in the
   `POST /schedules/search` body) on endpoints that take it, for readable
@@ -34,6 +40,34 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
   irreversible, so name the recording when you confirm. Deleting a recording
   that is still recording stops the recording first, and a protected one
   can't be deleted until it is unprotected.
+- `POST /encode` requires `removeOriginal`: send `false` unless the user
+  asked to delete the source file.
+- A `GET` only reads (a `/streams/...` `GET` starts a stream; open one only
+  when the user wants to watch). Any other method, whether the table lists
+  it or not, runs without asking again when the user asked for it with its
+  target settled; confirm once when you chose it yourself or when the
+  request doesn't settle the target. The confirmations above and below still
+  apply (e.g. `POST /rules/keyword` adds a rule).
+- `DELETE /videos/{videoFileId}` deletes one file of a recording, but the
+  whole recording when it is still recording (stopping it) or when the file
+  is its last one: confirm then, naming the recording. It fails on a
+  protected recording. Like a recording's deletion, it removes the record
+  even when removing the file fails, so report the file's removal as
+  unconfirmed.
+- Confirm these even when the user asked for them, saying what they remove
+  or stop:
+  - `POST /recorded/cleanup` irreversibly deletes every file in the
+    recording directories that EPGStation has no record of (files placed
+    there by hand included), and the records of video files missing on disk
+    (except in protected recordings), which deletes the whole recording when
+    it is still recording or the file was its last one.
+  - `POST /thumbnails/cleanup` deletes thumbnail files EPGStation has no
+    record of, and the records of missing thumbnail files.
+  - `DELETE /streams` stops every stream, other viewers' included.
+
+  The cleanups answer `200` without saying which files they removed
+  (failures only reach the server log), and no `GET` lists them: report the
+  files' removal as unconfirmed.
 - Send requests as commands.md does, with `curl -sSf` under
   `set -o pipefail`. A failed connection or an HTTP status of 400 or above
   then exits non-zero and prints the error to stderr instead of the body, so
@@ -49,7 +83,9 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
   user choose. A time-range reservation needs no search.
 - Report a write as done only after reading it back: `GET /reserves/{reserveId}`
   or `GET /reserves` for a reservation, `GET /rules/{ruleId}` for a rule, and
-  `isProtected` in `GET /recorded/{recordedId}` after protect / unprotect.
+  `isProtected` in `GET /recorded/{recordedId}` after protect / unprotect,
+  and the matching `GET` for other writes; where no `GET` shows the effect
+  (e.g. sending a link to Kodi), report the request as accepted only.
   Deleting a manual reservation makes `GET /reserves/{reserveId}` return
   `404`; deleting one a rule made (other than an event relay) keeps it with
   `isSkip: true` (or `isOverlap: true`). After deleting a recording, a `404` from
@@ -59,21 +95,26 @@ Base URL: `https://epgstation.msageha.net/api` (EPGStation v2.10.0).
 
 ## Core operations
 
-| Task                                 | Endpoint                                                              |
-| ------------------------------------ | --------------------------------------------------------------------- |
-| Currently broadcasting               | `GET /schedules/broadcasting`                                         |
-| Channel list                         | `GET /channels`                                                       |
-| Channel schedule                     | `GET /schedules/{channelId}?startAt=<ms>&days=<n>&isHalfWidth=true`   |
-| Program detail                       | `GET /schedules/detail/{programId}`                                   |
-| Search programs                      | `POST /schedules/search`                                              |
-| Reserve (by program or time range)   | `POST /reserves`                                                      |
-| List reservations                    | `GET /reserves`                                                       |
-| Reservation detail / delete          | `GET`, `DELETE /reserves/{reserveId}`                                 |
-| Reservation counts (conflicts/skips) | `GET /reserves/cnts`                                                  |
-| Currently recording                  | `GET /recording`                                                      |
-| List / search recorded               | `GET /recorded`                                                       |
-| Protect / delete recorded            | `PUT /recorded/{recordedId}/protect`, `DELETE /recorded/{recordedId}` |
-| Auto-recording rules                 | `POST /rules`, `GET /rules`, `PUT /rules/{ruleId}/enable\|disable`    |
+| Task                                 | Endpoint                                                            |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| Currently broadcasting               | `GET /schedules/broadcasting`                                       |
+| Channel list                         | `GET /channels`                                                     |
+| Channel schedule                     | `GET /schedules/{channelId}?startAt=<ms>&days=<n>&isHalfWidth=true` |
+| Program detail                       | `GET /schedules/detail/{programId}`                                 |
+| Search programs                      | `POST /schedules/search`                                            |
+| Reserve (by program or time range)   | `POST /reserves`                                                    |
+| List reservations                    | `GET /reserves`                                                     |
+| Reservation detail / edit / delete   | `GET`, `PUT` (manual reservations), `DELETE /reserves/{reserveId}`  |
+| Un-skip / un-overlap a reservation   | `DELETE /reserves/{reserveId}/skip`, `/overlap`                     |
+| Reservation counts (conflicts/skips) | `GET /reserves/cnts`                                                |
+| Currently recording                  | `GET /recording`                                                    |
+| List / search recorded, detail       | `GET /recorded`, `GET /recorded/{recordedId}`                       |
+| Protect / unprotect recorded         | `PUT /recorded/{recordedId}/protect`, `/unprotect`                  |
+| Delete recorded                      | `DELETE /recorded/{recordedId}`                                     |
+| Auto-recording rules                 | `POST`, `GET /rules`; `GET`, `PUT`, `DELETE /rules/{ruleId}`        |
+| Enable / disable a rule              | `PUT /rules/{ruleId}/enable`, `/disable`                            |
+| Encoding queue                       | `GET`, `POST /encode`, `DELETE /encode/{encodeId}`                  |
+| Disk space of the recording storage  | `GET /storages`                                                     |
 
 How to look up an endpoint's parameters and request/response schema in the
 OpenAPI document, behavior it doesn't show, and the genre table: see

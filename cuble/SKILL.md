@@ -22,6 +22,12 @@ a `403` with an nginx HTML page means one of these, not an API error.
 
 ## Key facts
 
+- The table below maps common tasks to endpoints; the live OpenAPI document
+  is the source for what each operation takes and returns. Before calling an
+  operation, look up its parameters, body and response there (api-reference
+  shows how) unless you already did in this task, and follow the document
+  where an example here differs from it. Find a task the table doesn't list
+  there too.
 - Read-only: every endpoint is a `GET`. Nothing here can start, stop, pause
   or reserve a wash, or change any setting — say so instead of looking for a
   way. `remote_control_allowed` only reports the unit's own 「遠隔」 switch.
