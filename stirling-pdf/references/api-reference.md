@@ -17,14 +17,15 @@ field is omitted), enums and descriptions. Interactive docs:
 instead of reading the whole document:
 
 ```bash
+set -o pipefail
 # Find operations whose path or summary contains a word, e.g. "split", "watermark"
-curl -sf "https://pdf-tools.msageha.net/v1/api-docs" | jq -er --arg q "<keyword>" '.paths | to_entries[]
+curl -sSf -m 30 "https://pdf-tools.msageha.net/v1/api-docs" | jq -er --arg q "<keyword>" '.paths | to_entries[]
   | .key as $p | .value | to_entries[] | select(.value | type == "object") | select(($p + " " + (.value.summary // "")) | ascii_downcase | contains($q | ascii_downcase))
   | "\(.key | ascii_upcase) \($p)  \(.value.summary // "")"'
 
 # One operation with its $refs inlined (<skill-dir>: the directory of this skill's SKILL.md).
 # Paths in the document start with /api/v1
-curl -sf "https://pdf-tools.msageha.net/v1/api-docs" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/v1/misc/add-stamp
+curl -sSf -m 30 "https://pdf-tools.msageha.net/v1/api-docs" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/v1/misc/add-stamp
 ```
 
 The operation `description` ends with `Input:<type> Output:<type>` (e.g.

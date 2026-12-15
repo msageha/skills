@@ -1,6 +1,7 @@
 # Pi-hole Command Recipes
 
-Ready-to-run `curl` examples for the endpoints listed in
+Ready-to-run `curl` examples. Other endpoints, and the parameters and
+schemas of these, come from the OpenAPI document; how to look them up is in
 [api-reference.md](api-reference.md). Base URL: `https://pihole.msageha.net/api`.
 
 The examples call curl with `-sSf` under `set -o pipefail`: a request that

@@ -14,13 +14,14 @@ response schemas, with Japanese descriptions. Its paths omit the `/api`
 prefix. Look up one operation instead of reading the whole document:
 
 ```bash
+set -o pipefail
 # List operations
-curl -sf "https://epgstation.msageha.net/api/docs" | jq -er '.paths | to_entries[]
+curl -sSf -m 30 "https://epgstation.msageha.net/api/docs" | jq -er '.paths | to_entries[]
   | .key as $p | .value | to_entries[] | select(.value | type == "object")
   | "\(.key | ascii_upcase) \($p)  \(.value.summary // .value.description // "")"'
 
 # One operation with its $refs inlined (<skill-dir>: the directory of this skill's SKILL.md)
-curl -sf "https://epgstation.msageha.net/api/docs" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /schedules/search
+curl -sSf -m 30 "https://epgstation.msageha.net/api/docs" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /schedules/search
 ```
 
 ## Behavior the OpenAPI document doesn't show or gets wrong
@@ -76,6 +77,19 @@ curl -sf "https://epgstation.msageha.net/api/docs" | jq -e -f "<skill-dir>/scrip
   recording stops the recording first; a protected recording can't be
   deleted. Deleting a recording removes its record even when removing the
   file fails.
+- `DELETE /videos/{videoFileId}` deletes one file of a recording, but the
+  whole recording when it is still recording (stopping it) or when the file
+  is its last one; like a recording's deletion, it removes the record even
+  when removing the file fails, and it fails on a protected recording.
+- `POST /encode`: the document marks `removeOriginal` as required without
+  a default; `true` deletes the source file after encoding, even on a
+  protected recording.
+- `POST /recorded/cleanup` deletes every file in the recording directories
+  that EPGStation has no record of (files placed there by hand included), and
+  the records of video files missing on disk (deleting the recording as
+  `DELETE /videos/{videoFileId}` does, and skipping protected recordings). `POST /thumbnails/cleanup` does the
+  same for the thumbnail directory. Both answer `200` without saying what
+  they removed; failures to remove a file only reach the server log.
 
 ## Genre IDs (ARIB STD-B10)
 

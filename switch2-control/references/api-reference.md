@@ -12,11 +12,11 @@ switch2-controller-api (VM 106 の上で、Linux の Bluetooth アダプタで P
 ```bash
 set -o pipefail
 # 操作の一覧。文書の path は Base URL の path (/api) から始まる
-curl -sSf "https://switch2-controller.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
+curl -sSf -m 30 "https://switch2-controller.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
   | .key as $p | .value | to_entries[] | select(.value | type == "object") | "\(.key | ascii_upcase) \($p)  \(.value.summary // "")"'
 
 # 1 操作を $ref を展開して出す (<skill-dir>: この skill の SKILL.md のあるディレクトリ)
-curl -sSf "https://switch2-controller.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/macro
+curl -sSf -m 30 "https://switch2-controller.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method post --arg path /api/macro
 ```
 
 ## OpenAPI 文書に無いエラー

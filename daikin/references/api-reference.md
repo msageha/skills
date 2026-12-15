@@ -20,12 +20,13 @@ enums and response models, with field descriptions in Japanese. Look up one
 operation instead of reading the whole document:
 
 ```bash
+set -o pipefail
 # List operations. Paths in the document start with /api, the Base URL's path
-curl -sf "https://daikin.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
+curl -sSf -m 30 "https://daikin.msageha.net/openapi.json" | jq -er '.paths | to_entries[]
   | .key as $p | .value | to_entries[] | select(.value | type == "object") | "\(.key | ascii_upcase) \($p)  \(.value.summary // "")"'
 
 # One operation with its $refs inlined (<skill-dir>: the directory of this skill's SKILL.md)
-curl -sf "https://daikin.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method get --arg path /api/status
+curl -sSf -m 30 "https://daikin.msageha.net/openapi.json" | jq -e -f "<skill-dir>/scripts/openapi-operation.jq" --arg method get --arg path /api/status
 ```
 
 A `/status` or `/info` field is `null` when the unit didn't return the value;

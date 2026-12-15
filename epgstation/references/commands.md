@@ -125,6 +125,14 @@ set -o pipefail
 curl -sSf "https://epgstation.msageha.net/api/recording?isHalfWidth=true" | jq '[.records[] | {id, name, channelId, start: (.startAt / 1000 + 32400 | strftime("%H:%M")), end: (.endAt / 1000 + 32400 | strftime("%H:%M"))}]'
 ```
 
+## Disk Space
+
+```bash
+set -o pipefail
+# Values are bytes; shown in GB (10^9 bytes)
+curl -sSf "https://epgstation.msageha.net/api/storages" | jq '[.items[] | {name, available_gb: (.available / 1e9 | floor), used_gb: (.used / 1e9 | floor), total_gb: (.total / 1e9 | floor)}]'
+```
+
 ## List / Search Recorded Programs
 
 ```bash

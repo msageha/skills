@@ -23,6 +23,12 @@ an API error.
 
 ## Key facts
 
+- The table below maps common tasks to endpoints; the live OpenAPI document
+  is the source for what each operation takes and returns. Before calling an
+  operation, look up its parameters, body and response there (api-reference
+  shows how) unless you already did in this task, and follow the document
+  where an example here differs from it. Find a task the table doesn't list
+  there too.
 - Two control planes: DLNA (playback / volume / cast / `/soap`) and the
   proprietary remote protocols (`/light`, `/key`, `/keyboard`, `/voice`,
   `/deeplink`, `/remote/*`, `/discover`, `/memory/free`, `/capture`,

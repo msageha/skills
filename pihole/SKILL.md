@@ -8,6 +8,7 @@ metadata:
       bins:
         - curl
         - jq
+        - yq
 ---
 
 # Pi-hole
@@ -20,6 +21,13 @@ the caller isn't on that list, not an API error. Pi-hole itself answers `401`
 
 ## Key facts
 
+- The table below maps common tasks to endpoints; the live OpenAPI document
+  (served as YAML files; api-reference shows how to read it) is the source
+  for what each operation takes and returns. Before calling an operation,
+  look up its parameters, body and response there unless you already did in
+  this task, and follow the document, with the corrections in api-reference,
+  where an example here differs from it. Find a task the table doesn't list
+  there too.
 - Session-based SID auth exists for password-protected instances (`POST /auth`,
   header/query/cookie `sid`) but isn't needed for this instance.
 - Toggle blocking only when the user asks, and confirm it with current → new
@@ -32,10 +40,11 @@ the caller isn't on that list, not an API error. Pi-hole itself answers `401`
   the `timer` in the response. The timer doesn't survive a Pi-hole restart
   (blocking then stays off), so re-check the state if one happened.
 - Changes to DNS filtering and configuration (allow/deny lists, adlists,
-  groups, clients, `PATCH /config`, `POST /teleporter`) change name
-  resolution for the whole network: read the current entries first and
+  groups, clients, any write under `/config`, `POST /teleporter`) change
+  name resolution for the whole network: read the current entries first and
   confirm with current → new, even when the request is specific.
-  `POST /teleporter` overwrites the configuration and `PATCH /config` changes
+  `POST /teleporter` overwrites the configuration and the `/config` writes
+  (`PATCH /config`, `PUT` / `DELETE /config/{element}/{value}`) change
   settings in it: ask the user to take a backup with `GET /teleporter` first.
   The backup can hold password hashes and 2FA secrets, so the user downloads
   and keeps it; don't download or open it yourself. When reading `/config`,
@@ -104,6 +113,7 @@ the caller isn't on that list, not an API error. Pi-hole itself answers `401`
 | Update gravity / restart DNS | `POST /action/gravity`, `POST /action/restartdns`        |
 | Version / system info        | `GET /info/version`, `GET /info/system`                  |
 
-Authentication, and each endpoint's parameters, request/response schemas and behavior: see
+How to look up an endpoint's parameters and request/response schema in the
+OpenAPI document, and behavior it doesn't show: see
 [references/api-reference.md](references/api-reference.md). Ready-to-run curl
 examples: [references/commands.md](references/commands.md).

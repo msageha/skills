@@ -22,6 +22,12 @@ means one of these, not an API error.
 
 ## Key facts
 
+- The table below maps common tasks to endpoints; the live OpenAPI document
+  is the source for what each operation takes and returns. Before calling an
+  operation, look up its parameters, body and response there (api-reference
+  shows how) unless you already did in this task, and follow the document
+  where an example here differs from it. Find a task the table doesn't list
+  there too.
 - The server reaches the router over two paths: luci (the web UI's API; the
   typed `GET` endpoints, `POST /system/log`, `/raw`, `/reboot`, `/luci/...`)
   and TMP (the Deco app's protocol; Wi-Fi writes, `/app/...`, and part of
@@ -44,7 +50,7 @@ means one of these, not an API error.
   to see one, give them a command to run themselves instead of running it.
   A `502` puts the router's raw answer in `detail`, which can hold the same
   secrets: on an error, print only the status and `error_code`, not the body
-  (`curl -sf` prints no error body).
+  (`curl -f` prints no error body).
 - `GET` endpoints don't change settings. `GET /system/firmware` asks TP-Link
   cloud and takes a few seconds. `POST /system/log` pages the router log with
   a JSON body (`level` 1..8 from `/system/log-types`, `index`, `limit`; all
