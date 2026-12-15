@@ -5,6 +5,7 @@
 ## 構成
 
 - 各 skill は `<name>/SKILL.md` と、必要なら `<name>/references/*.md`・`<name>/scripts/` から成る 1 ディレクトリ。frontmatter の `name` はディレクトリ名と一致させる。
+- skill が実行時に使うコマンドは frontmatter の `metadata.openclaw.requires.bins` に、1 行 1 コマンドのブロック形式の列 (`- <command>`) で挙げる。OpenClaw は欠けた skill を読み込まず、`scripts/install-skills.sh` はこの列を読んで、PATH に無いコマンドを配置の時に警告する (flow 形式 `[a, b]` は読まない)。
 - skill は 1 ディレクトリ単位で symlink または copy されて使われるため、self-contained に書く。他 skill への参照は、同時に配置される前提の `../<skill>/` に限る (cognitive-rhythm-writing が japanese-tech-writing を読む形)。このリポジトリに無い user-scope の skill (clear-writing・pdf 等) は、パスではなく名前で「使えるなら」と参照し、無い環境でも skill が動くようにする。
 - REST 系 skill は SKILL.md (要点と endpoint 表)・`references/api-reference.md`・`references/commands.md` (curl 例) の 3 層。Base URL や「確認してから実行する操作」など安全に関わる事実は 3 層で一致させる。
 - サーバーが JSON の OpenAPI を配信する skill (cuble・daikin・deco・popin-aladdin・stirling-pdf・epgstation・switch2-control) の api-reference には、OpenAPI の場所と、1 操作を `$ref` 解決込みで抜き出す `scripts/openapi-operation.jq` の呼び出し例、OpenAPI に無いか誤っている事実 (エラー・単位・配置の事実・多段手順・実機の挙動) だけを書き、OpenAPI にある field・型・必須・default・enum は転記しない。転記は版が上がるたびに実装とずれるため。Pi-hole の OpenAPI は複数の YAML に分かれ、`curl` と `jq` だけでは引けないので、pihole は schema を api-reference に持つ。

@@ -7,6 +7,7 @@
 #       除外した secret 等を配置先へ持ち込まない)。コピーには配置元を書いた印のファイルを置き、印の無い
 #       同名のディレクトリ (利用者が置いた skill 等) は上書きせず止まる。印のあるコピーは更新のたびに
 #       置き換わるので、配置先で足したファイルは残らない
+# 配置の後に、各 skill の SKILL.md が requires.bins に挙げたコマンドのうち PATH に無いものを警告する
 set -euo pipefail
 shopt -s nullglob
 
@@ -101,4 +102,34 @@ for entry in "$dest"/*; do
     rm -rf "$entry"
   fi
   echo "pruned $entry"
+done
+
+# OpenClaw はコマンドの欠けた skill を理由を出さずに読み込まず、ほかの agent は実行の時に初めて失敗するので、
+# 配置の時に知らせる。配置は止めない (後からコマンドを入れればそのまま動き、1 つの skill の不足でほかを妨げない)。
+# 読むのは frontmatter の metadata.openclaw.requires.bins のブロック形式の列だけ
+required_bins() {
+  awk '
+    NR == 1 { if ($0 != "---") exit; next }
+    $0 == "---" { exit }
+    {
+      match($0, /^[[:space:]]*/)
+      indent = RLENGTH
+    }
+    in_bins && indent >= bins_indent && /^[[:space:]]*- / {
+      sub(/^[[:space:]]*- [[:space:]]*/, "")
+      sub(/[[:space:]]+$/, "")
+      gsub(/^["\047]|["\047]$/, "")
+      print
+      next
+    }
+    { in_bins = 0 }
+    /^[[:space:]]*bins:[[:space:]]*$/ { in_bins = 1; bins_indent = indent }
+  ' "$1"
+}
+
+for skill_md in "$repo"/*/SKILL.md; do
+  skill="$(basename "$(dirname "$skill_md")")"
+  while IFS= read -r bin; do
+    command -v "$bin" >/dev/null 2>&1 || echo "warning: $skill needs $bin (not found in PATH)" >&2
+  done < <(required_bins "$skill_md")
 done
