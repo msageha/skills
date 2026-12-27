@@ -73,4 +73,11 @@ Copy all skills into ~/.openclaw/workspace/skills (its loader rejects symlinks t
 
 ## License
 
-[MIT](LICENSE)
+Copyright (C) 2026 Mizuki Sango (msageha)
+
+[AGPL-3.0-only](LICENSE) で公開する。配布するときや、改変版をネットワーク越しに使わせるときは、著作権表示を残し、その相手にソースコードを同じライセンスで提供する必要がある。
+
+次の 2 つは、[k16shikano](https://github.com/k16shikano) 氏が gist で公開している skill を元に書き換えたもの (元の gist は Unlicense)。
+
+- [japanese-tech-writing](japanese-tech-writing/): [元の gist](https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d)
+- [cognitive-rhythm-writing](cognitive-rhythm-writing/): [元の gist](https://gist.github.com/k16shikano/eb2929f13ed19c97188393d297be8432)
