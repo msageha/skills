@@ -1,6 +1,6 @@
 name: Claude Code
 # 直列化は本体の job の concurrency が担う。ここに置くと、@claude の無い投稿の run が待っている依頼を消す
-# jactionlint ignore=concurrency-limits
+# arbitre ignore=concurrency-limits
 on:
   # base の権限と secret で動く。本体は OWNER か MEMBER の投稿にだけ応答し、fork の PR では action が既定で動かない。
   # ほかの人が書いた本文やコメントも Claude が読み、その中の指示に従うおそれがあるので、呼ぶ前に内容を確かめる
