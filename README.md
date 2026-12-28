@@ -67,7 +67,7 @@ Copy all skills into ~/.openclaw/workspace/skills (its loader rejects symlinks t
 
 - **Usage:** `pre-commit`
 
-全ファイルに pre-commit の hook を実行する (CI の prek job のうち online の検査を除く部分)
+全ファイルに pre-commit の hook を実行する (CI の prek job と同じ検査)
 <!-- /mise-tasks -->
 <!-- dprint-ignore-end -->
 
