@@ -201,19 +201,23 @@ curl -sSf "https://deco-api.msageha.net/api/network/mac-clone" | jq .
 ```bash
 set -o pipefail
 # range: 6h, 24h (default), 7d, 30d. Each series is a list of {time (UTC), value (the average of the
-# 5 minutes up to it, or of the step when that is longer)}. Fewer points than the range divided by
-# step_seconds means that part of it has no record: say so when reporting
+# 5 minutes up to it, or of the step when that is longer)}. missing is how many of the range's
+# points have no record: when it isn't 0, say so when reporting
 curl -sSf "https://deco-api.msageha.net/api/history?range=24h" \
-  | jq '{start, end, step_seconds} + (to_entries | map(select(.value | type == "array")
+  | jq 'def t: sub("\\.[0-9]+"; "") | fromdate;
+      (((.end | t) - (.start | t)) / .step_seconds + 1) as $all
+      | {start, end, step_seconds} + (to_entries | map(select(.value | type == "array")
       | .value |= if length == 0 then "no record" else
-        {points: length, min: (min_by(.value) | {value, time}), avg: (map(.value) | add / length),
+        {points: length, missing: ($all - length), min: (min_by(.value) | {value, time}), avg: (map(.value) | add / length),
          max: (max_by(.value) | {value, time}), last: last.value} end) | from_entries)'
 
 # When the internet was down: a point below 1 means it was down at some moment of the
 # window that ends at its time (28 min at 7d; a shorter range tells the time more closely)
 curl -sSf "https://deco-api.msageha.net/api/history?range=7d" \
-  | jq '.internet_online as $p | if $p == [] then "no record" else
-      {start, end, step_seconds, points: ($p | length), down: [$p[] | select(.value < 1)]} end'
+  | jq 'def t: sub("\\.[0-9]+"; "") | fromdate;
+      (((.end | t) - (.start | t)) / .step_seconds + 1) as $all
+      | .internet_online as $p | if $p == [] then "no record" else {start, end, step_seconds,
+        points: ($p | length), missing: ($all - ($p | length)), down: [$p[] | select(.value < 1)]} end'
 ```
 
 ## Device / Cloud Info

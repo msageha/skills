@@ -76,14 +76,15 @@ proxy only admits allowlisted LAN client IPs, and rejects a request that has an
   URL.
 - `start` and `start_now` make the unit run, and once it runs it can't be
   stopped from here (a reservation can be cancelled until it starts). Read
-  `/status` first, then confirm once, unless the user's request already settles
-  them: the course (name and `course_kind`), now or the finish time, the
-  detergent / softener dose when it isn't the unit's current setting, and that
-  the laundry is in (the unit can't tell), with the detergent / softener too
-  when its dose is manual (always so on a course whose `detergent_auto` /
-  `softener_auto` is `false`). Don't send it while `door_open` isn't `false`,
-  `error_code` is set, or `state` / `remote_control_allowed` don't fit the
-  operation (api-reference); tell the user what to do at the unit instead.
+  `/status?live=true` first, then confirm once, unless the user's request
+  already settles them: the course (name and `course_kind`), now or the finish
+  time, the detergent / softener dose when it isn't the unit's current
+  setting, and that the laundry is in (the unit can't tell), with the
+  detergent / softener too when its dose is manual (always so on a course
+  whose `detergent_auto` / `softener_auto` is `false`). Don't send it while
+  `door_open` isn't `false`, `error_code` is set, or `state` /
+  `remote_control_allowed` don't fit the operation (api-reference); tell the
+  user what to do at the unit instead.
 - `start_now`, `reschedule` and `cancel_reservation` act on whatever
   reservation the unit holds when they arrive, and someone may have changed it
   at the unit or in the app. Read `/status?live=true` right before sending
@@ -105,8 +106,9 @@ proxy only admits allowlisted LAN client IPs, and rejects a request that has an
   effect: read the state first (`/status?live=true` for the unit's) and never
   resend blindly. Leave about a minute between two operations on the unit,
   because it refuses one sent right after another.
-- Read a write's error body only as commands.md does: a `502` body can quote
-  the cloud's response, so take only its `L…E…-…` code from it.
+- Send a write only with `scripts/send-write.sh`, as commands.md does: it says
+  what the answer means, and hides the body of a `502`, which can quote the
+  cloud's response with account data, except for the error codes in it.
 - Send reads as commands.md does, with `curl -sSf` under
   `set -o pipefail`. A failed connection or an HTTP status of 400 or above
   then exits non-zero and prints the error to stderr instead of the body, so
@@ -128,7 +130,7 @@ proxy only admits allowlisted LAN client IPs, and rejects a request that has an
   Auth0. Never retry `500`. After a `502` / `504` to a `GET`, send the request
   once more; after one to a write, follow the write rule above. A `503`
   (which can also be the answer to that retry) means wait the
-  `Retry-After` seconds (commands.md keeps the headers to read it), then
+  `Retry-After` seconds (the recipes and `send-write.sh` print it), then
   send it once more, a write only after checking the state again. If that
   last request fails too, stop and report the status.
 

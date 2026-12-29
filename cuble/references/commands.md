@@ -114,16 +114,16 @@ received, and stop at an empty page or at `total`.
 set -o pipefail
 d="<dir>"
 id=$(jq -er --argjson i <index> '.[$i].appliance_id | strings | @uri' "$d/appliances.json") || exit 1
-# First page (up to 20); for the next page, raise offset by the number received
-curl -sSf -m 30 -D "$d/headers" -o "$d/notices-0.json" "https://cuble.msageha.net/api/appliances/$id/notices?offset=0&limit=20" \
+# <offset>: 0 for the first page; for the next one, add the number received
+curl -sSf -m 30 -D "$d/headers" -o "$d/notices-<offset>.json" "https://cuble.msageha.net/api/appliances/$id/notices?offset=<offset>&limit=20" \
   || { grep -i '^retry-after:' "$d/headers"; exit 1; }
 
 # Overview without the HTML bodies
 jq '{total, received: (.notices | length),
-  notices: (.notices | to_entries | map({index: .key} + (.value | {published_at, title, summary, read})))}' "$d/notices-0.json"
+  notices: (.notices | to_entries | map({index: .key} + (.value | {published_at, title, summary, read})))}' "$d/notices-<offset>.json"
 
 # One notice in full (replace <notice-index> with an index from the overview)
-jq -e --argjson n <notice-index> '.notices[$n]' "$d/notices-0.json"
+jq -e --argjson n <notice-index> '.notices[$n]' "$d/notices-<offset>.json"
 ```
 
 ## Courses
@@ -143,38 +143,41 @@ jq '[.courses[] | select(.startable) | {code, name, kind, my_home, detergent_aut
 
 ## Change Something
 
-A write takes two steps, so that the body can be checked against what the user
-asked for before it is sent: write the body to `<dir>/body.json` with one of
-the blocks below, then send it with the block in [Send a Write](#send-a-write).
-Its `<method>` and `<path>` are given with each body.
+Send every write with `scripts/send-write.sh` (`<skill-dir>` below is the
+directory of this skill's SKILL.md). It takes the JSON body on stdin, except
+for a `DELETE`, and prints the reason of a `409` / `422`, the cloud's error codes
+in a `502`, or the `Retry-After` of a `503`. `<dir>` and `<index>` are the ones from
+[Pick the Washer](#pick-the-washer).
 
 ### Operate the Washer
 
-`POST`, `operation`. Fetch the status first with the block in
-[Current State](#current-state), adding `?live=true` to its URL for the last
-three below (see SKILL.md for what to check and confirm). Pick one:
+Fetch the status first with the block in [Current State](#current-state),
+adding `?live=true` to its URL (see SKILL.md for what to check and confirm).
+Then send one `<operation>`:
 
 ```bash
-d="<dir>"
-# Start now. detergent / softener (manual, less, normal, more) are optional: without them the unit's current mode is
-# used. On a course whose detergent_auto / softener_auto is false the dose is manual whatever is sent
-jq -n '{action: "start", course_code: "<course-code>"}' > "$d/body.json"
-
-# Reserve: finish at the given time (ISO 8601 with the UTC offset, e.g. 2030-01-31T07:00:00+09:00)
-jq -n '{action: "start", course_code: "<course-code>", finish_at: "<finish-at>"}' > "$d/body.json"
-
-# Start a course whose my_home is true with registered settings (their id: see わが家流 Courses)
-jq -n '{action: "start", course_code: "<course-code>", my_home_course_id: "<course-id>"}' > "$d/body.json"
-
-# Change the reservation: new finish time, cancel, or start it now
-jq -n '{action: "reschedule", finish_at: "<finish-at>"}' > "$d/body.json"
-jq -n '{action: "cancel_reservation"}' > "$d/body.json"
-jq -n '{action: "start_now"}' > "$d/body.json"
+jq -n '<operation>' | "<skill-dir>/scripts/send-write.sh" "<dir>" <index> POST operation
 ```
 
+- `{action: "start", course_code: "<course-code>"}` starts a course now. Add
+  the keys the request calls for:
+  - `finish_at: "<finish-at>"` reserves it instead, to finish at that time
+    (ISO 8601 with the UTC offset, e.g. `2030-01-31T07:00:00+09:00`).
+  - `my_home_course_id: "<course-id>"` runs a registered
+    [わが家流 course](#わが家流-courses); only on a course whose `my_home` is true.
+  - `detergent` / `softener` (`"manual"`, `"less"`, `"normal"`, `"more"`) set a
+    dose other than the unit's current one. On a course whose
+    `detergent_auto` / `softener_auto` is `false` the dose stays manual
+    whatever is sent.
+- `{action: "reschedule", finish_at: "<finish-at>"}`,
+  `{action: "cancel_reservation"}` and `{action: "start_now"}` act on the
+  reservation.
+
 Read back with the block in [Current State](#current-state): `state` becomes
-`running` or `reserved`, or `waiting` after a cancellation; for a reservation,
-compare `finish_at` in the reserved-run filter with the time that was sent.
+`running` or `reserved` with the `course_code` the user meant, or `waiting`
+after a cancellation. For a reservation, `finish_at` in the reserved-run
+filter is within a minute or two of the time that was sent (the unit counts in
+whole minutes).
 
 ### わが家流 Courses
 
@@ -188,42 +191,47 @@ curl -sSf -m 30 -D "$d/headers" -o "$d/my-home-courses.json" "https://cuble.msag
   || { grep -i '^retry-after:' "$d/headers"; exit 1; }
 curl -sSf -m 30 -D "$d/headers" -o "$d/my-home-options.json" "https://cuble.msageha.net/api/appliances/$id/courses/<course-code>/my-home-options" \
   || { grep -i '^retry-after:' "$d/headers"; exit 1; }
-jq -c '.courses | to_entries[] | {index: .key} + (.value | {id, name, summary})' "$d/my-home-courses.json"
+jq -c '.courses[] | {id, name, summary}' "$d/my-home-courses.json"
 jq -c '.items | to_entries[] | .value.default as $default | {index: .key, name: .value.name,
   choices: [.value.choices | to_entries[] | "\(.key)=\(.value.label)" + (if .value.values == $default then " (default)" else "" end)]}' \
   "$d/my-home-options.json"
 ```
 
-Register (`POST`, `courses/<course-code>/my-home-courses`) or replace (`PUT`,
-`courses/<course-code>/my-home-courses/<course-id>`): put the name (1 to 10
-characters) in `<dir>/name.txt` with your file-writing tool, and pick choices by
-the indexes listed above. To replace a course, set `course` to its index: the
-items you don't pick keep its settings (the server drops one that the picked
-ones make unusable), and an empty `name.txt` keeps its name.
-To register one, leave `course` at `null`: the items you don't pick get their
-default. The filter stops on an index that doesn't exist:
+To register or replace one, put the name (1 to 10 characters) in
+`<dir>/name.txt` with your file-writing tool, and pick choices by the indexes
+listed above (`{}` picks none).
 
 ```bash
+set -o pipefail
 d="<dir>"
-jq --rawfile name "$d/name.txt" --slurpfile list "$d/my-home-courses.json" \
-  --argjson course null --argjson pick '{"<item-index>": <choice-index>}' '. as $o
-  | (if $course == null then {settings: []}
-     else $list[0].courses[$course] // error("no course \($course)") end) as $old
-  | [$pick | to_entries[] | .value as $c | ($o.items[.key | tonumber] // error("no item \(.key)"))
-     | {ids: [.choices[].values[].id], values: (.choices[$c] // error("no choice \($c) in \(.name)")).values}] as $new
-  | [$new[].ids[]] as $ids
-  | {name: ($name | sub("(\r?\n)+$"; "") | if . == "" then $old.name else . end),
-     settings: ([$old.settings[] | select(.id | IN($ids[]) | not)] + [$new[].values[]])}' \
-  "$d/my-home-options.json" > "$d/body.json" || rm -f "$d/body.json"
+# Register: the items you don't pick get their default
+jq -f "<skill-dir>/scripts/my-home-course.jq" --arg course "" --argjson pick '{"<item-index>": <choice-index>}' \
+  --rawfile name "$d/name.txt" --slurpfile list "$d/my-home-courses.json" "$d/my-home-options.json" \
+  | "<skill-dir>/scripts/send-write.sh" "$d" <index> POST "courses/<course-code>/my-home-courses"
 ```
 
-Delete: `DELETE`, `courses/<course-code>/my-home-courses/<course-id>`, with no
-body. Read back by listing the courses again and checking the `summary`.
+```bash
+set -o pipefail
+d="<dir>"
+# Replace: the items you don't pick keep the course's settings (the server drops one that the picked
+# ones make unusable), and an empty name.txt keeps its name
+jq -f "<skill-dir>/scripts/my-home-course.jq" --arg course "<course-id>" --argjson pick '{"<item-index>": <choice-index>}' \
+  --rawfile name "$d/name.txt" --slurpfile list "$d/my-home-courses.json" "$d/my-home-options.json" \
+  | "<skill-dir>/scripts/send-write.sh" "$d" <index> PUT "courses/<course-code>/my-home-courses/<course-id>"
+```
+
+```bash
+# Delete
+"<skill-dir>/scripts/send-write.sh" "<dir>" <index> DELETE "courses/<course-code>/my-home-courses/<course-id>"
+```
+
+Read back by listing the courses again: check the `summary`, or that a deleted
+course is gone.
 
 ### Auto-dose
 
-`POST`, `supply-settings`. Get the brand's `id` from the list; `amount_ml` (3
-to 30) goes only with a brand whose `amount_adjustable` is `true`:
+Get the brand's `id` from the list; `amount_ml` (3 to 30) goes only with a
+brand whose `amount_adjustable` is `true`:
 
 ```bash
 set -o pipefail
@@ -234,9 +242,9 @@ jq -c '(.detergents[] | {kind: "detergent"} + .), (.softeners[] | {kind: "soften
 ```
 
 ```bash
-d="<dir>"
 # Keep only the keys to change
-jq -n '{detergent: {brand_id: "<brand-id>"}, softener: {brand_id: "<brand-id>"}, rinse_times: <1-or-2>}' > "$d/body.json"
+jq -n '{detergent: {brand_id: "<brand-id>"}, softener: {brand_id: "<brand-id>", amount_ml: <amount-ml>}, rinse_times: <1-or-2>}' \
+  | "<skill-dir>/scripts/send-write.sh" "<dir>" <index> POST supply-settings
 ```
 
 Read back `detergent`, `softener` and `rinse_times` in the status. A brand
@@ -244,38 +252,12 @@ change also sets the amount and switches the `mode`, so report those too.
 
 ### Mark a Notice Read
 
-`POST`, `notices/read`. Only when the user asks for it:
+Only when the user asks for it. Read back by fetching the page again and
+checking `read` of the same notice:
 
 ```bash
-d="<dir>"
-jq -e --argjson n <notice-index> '{notice_id: .notices[$n].id | strings}' "$d/notices-0.json" > "$d/body.json" || rm -f "$d/body.json"
-```
-
-### Send a Write
-
-Without `-f`, so that the reason of a `409` / `422` is shown; of a `502` only
-the cloud's error codes are. The body file is removed after sending, so the
-same write isn't sent twice by accident.
-
-```bash
-d="<dir>"
-id=$(jq -er --argjson i <index> '.[$i].appliance_id | strings | @uri' "$d/appliances.json") || exit 1
-method="<method>"
-if [ "$method" = DELETE ]; then rm -f "$d/body.json"; body=(); else
-  jq -e . "$d/body.json" || exit 1
-  body=(-H "Content-Type: application/json" --data-binary @"$d/body.json")
-fi
-code=$(curl -sS -m 30 -X "$method" "${body[@]}" -D "$d/headers" -o "$d/error.json" -w '%{http_code}' \
-  "https://cuble.msageha.net/api/appliances/$id/<path>")
-rc=$?; rm -f "$d/body.json"
-if [ "$rc" -ne 0 ]; then echo "no complete answer (curl exit $rc): read the state before sending again"; exit 1; fi
-case "$code" in
-  204) echo "accepted: read it back" ;;
-  404 | 409 | 422) echo "HTTP $code"
-    jq -r '.detail | if type == "string" then . else .[] | "\(.loc | map(tostring) | join(".")): \(.msg)" end' "$d/error.json"; exit 1 ;;
-  502 | 504) echo "HTTP $code: read the state before sending again"; grep -oE 'L[0-9]+E[0-9]+-[0-9]+-[0-9]+' "$d/error.json"; exit 1 ;;
-  *) echo "HTTP $code"; grep -i '^retry-after:' "$d/headers"; exit 1 ;;
-esac
+jq '{notice_id: .notices[<notice-index>].id}' "<dir>/notices-<offset>.json" \
+  | "<skill-dir>/scripts/send-write.sh" "<dir>" <index> POST notices/read
 ```
 
 ## Clean Up
