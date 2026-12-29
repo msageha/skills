@@ -116,8 +116,8 @@ password; afterwards delete `<ssid-file>` and ask the user to delete
 ```bash
 set -o pipefail
 # Change a guest's SSID and password (mktemp files are readable only by you). Guest Wi-Fi
-# is per band: run this for every band the request covers (the separate 6 GHz guest too,
-# if the request includes it: it uses OWE with no password, so send and read back only its ssid)
+# is per band: run this for each of band2_4 / band5_1 the request covers. To change only
+# one of the two values, leave the other out of the settings and of the comparison
 band=band5_1
 body=$(mktemp) && resp=$(mktemp) || exit 1; trap 'rm -f "$body" "$resp"' EXIT
 jq -n --arg band "$band" --rawfile ssid "<ssid-file>" --rawfile pw "<password-file>" \
@@ -136,6 +136,21 @@ curl -sSf "https://deco-api.msageha.net/api/wireless" \
      and .[$band].guest.password == ($pw | sub("\r?\n$"; ""))'
 ```
 
+The 6 GHz guest uses OWE and has no password, so a password change doesn't
+cover it. To change its SSID, send and read back only that:
+
+```bash
+set -o pipefail
+body=$(mktemp) || exit 1; trap 'rm -f "$body"' EXIT
+jq -n --rawfile ssid "<ssid-file>" '($ssid | sub("\r?\n$"; "")) as $ssid
+  | if $ssid == "" then error("SSID is empty") else {band: "band6", network: "guest", settings: {ssid: $ssid}} end' \
+  > "$body" || exit 1
+curl -sSf -X POST "https://deco-api.msageha.net/api/wireless/config" \
+  -H "Content-Type: application/json" --data-binary @"$body" | jq .updated || exit 1
+curl -sSf "https://deco-api.msageha.net/api/wireless" \
+  | jq -e --rawfile ssid "<ssid-file>" '.band6.guest.ssid == ($ssid | sub("\r?\n$"; ""))'
+```
+
 Guest-only limits (`access_duration`, `bandwidth_limit`) are read back with
 `POST /app/wireless/wlan/read` (Other Router Operations below), not
 `GET /wireless`.
@@ -147,6 +162,13 @@ curl -sSf -X POST "https://deco-api.msageha.net/api/wireless/config" \
   -H "Content-Type: application/json" \
   -d '{"band": "band5_1", "network": "guest",
        "settings": {"access_duration": -1, "host_isolation": true}}' | jq .updated
+
+# Limit guest bandwidth (kbps, 1 Mbps = 1024 as in the Deco app). All three fields are needed:
+# take the ones you don't change from the band's current bandwidth_limit, as numbers
+curl -sSf -X POST "https://deco-api.msageha.net/api/wireless/config" \
+  -H "Content-Type: application/json" \
+  -d '{"band": "band5_1", "network": "guest", "settings": {"bandwidth_limit":
+       {"enable": true, "downstream_bandwidth": 51200, "upstream_bandwidth": 20480}}}' | jq .updated
 
 # Fix the 5 GHz channel (radio setting — applies to the whole band)
 curl -sSf -X POST "https://deco-api.msageha.net/api/wireless/config" \
@@ -174,6 +196,26 @@ curl -sSf "https://deco-api.msageha.net/api/network/ddns" | jq .
 curl -sSf "https://deco-api.msageha.net/api/network/mac-clone" | jq .
 ```
 
+## History
+
+```bash
+set -o pipefail
+# range: 6h, 24h (default), 7d, 30d. Each series is a list of {time (UTC), value (the average of the
+# 5 minutes up to it, or of the step when that is longer)}. Fewer points than the range divided by
+# step_seconds means that part of it has no record: say so when reporting
+curl -sSf "https://deco-api.msageha.net/api/history?range=24h" \
+  | jq '{start, end, step_seconds} + (to_entries | map(select(.value | type == "array")
+      | .value |= if length == 0 then "no record" else
+        {points: length, min: (min_by(.value) | {value, time}), avg: (map(.value) | add / length),
+         max: (max_by(.value) | {value, time}), last: last.value} end) | from_entries)'
+
+# When the internet was down: a point below 1 means it was down at some moment of the
+# window that ends at its time (28 min at 7d; a shorter range tells the time more closely)
+curl -sSf "https://deco-api.msageha.net/api/history?range=7d" \
+  | jq '.internet_online as $p | if $p == [] then "no record" else
+      {start, end, step_seconds, points: ($p | length), down: [$p[] | select(.value < 1)]} end'
+```
+
 ## Device / Cloud Info
 
 ```bash
@@ -192,9 +234,13 @@ set -o pipefail
 # Log categories (value = level below)
 curl -sSf "https://deco-api.msageha.net/api/system/log-types" | jq .
 
-# First page of everything up to level 3 (ERROR), 50 entries
-curl -sSf -X POST "https://deco-api.msageha.net/api/system/log" \
+# Newest entries up to level 3 (ERROR). Pages start at the oldest line, so get the
+# number of pages first, then read the last one (lower the index for older lines)
+last=$(curl -sSf -X POST "https://deco-api.msageha.net/api/system/log" \
   -H "Content-Type: application/json" -d '{"level": 3, "index": 0, "limit": 50}' \
+  | jq -e '[.totalNum - 1, 0] | max') || exit 1
+curl -sSf -X POST "https://deco-api.msageha.net/api/system/log" \
+  -H "Content-Type: application/json" -d "{\"level\": 3, \"index\": $last, \"limit\": 50}" \
   | jq '{totalNum, currentIndex, lines: [.logList[].content]}'
 
 # Firmware update check per node (asks TP-Link cloud; takes a few seconds)
@@ -215,8 +261,7 @@ base=https://deco-api.msageha.net/api
 before=$(curl -sSf -m 10 "$base/device/speedtest" | jq -e '.last_speed_test_time | numbers // "none"') \
   || { echo "cannot read the last result"; exit 1; }
 # A 4xx means it didn't start; after a 5xx or timeout it may have, so keep polling
-code=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST "$base/luci/device/speedtest/write" \
-  -H "Content-Type: application/json" -d '{}') || true
+code=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' -X POST "$base/device/speedtest") || true
 case "$code" in 4*) echo "start rejected (HTTP $code)"; exit 1 ;; esac
 # About 1 min; give up after 5 min or on status "fail"
 r=$(mktemp) || exit 1; trap 'rm -f "$r"' EXIT
@@ -227,7 +272,8 @@ while sleep 5; [ "$SECONDS" -lt "$deadline" ]; do
   jq -e --argjson before "$before" '.status == "idle" and .ever_tested
       and (.last_speed_test_time | type == "number") and .last_speed_test_time != $before
       and (.down_speed | type == "number") and (.up_speed | type == "number")' "$r" >/dev/null \
-    && { jq '{down_mbps: (.down_speed / 1000), up_mbps: (.up_speed / 1000)}' "$r"; exit 0; }
+    && { jq 'def mbps: if . < 0 then "not measured" else . / 1000 end;
+      {down_mbps: (.down_speed | mbps), up_mbps: (.up_speed | mbps)}' "$r"; exit 0; }
 done
 echo "no new result within 5 min (last response: $(cat "$r"))"; exit 1
 ```
@@ -239,9 +285,9 @@ set -o pipefail
 curl -sSf -X POST "https://deco-api.msageha.net/api/app/device/led/read" \
   -H "Content-Type: application/json" -d '{}' | jq .
 
-# Turn the LEDs off (confirm first unless the user asked for it)
+# Turn the LEDs off, the night schedule included (confirm first unless the user asked for it)
 curl -sSf -X POST "https://deco-api.msageha.net/api/app/device/led/write" \
-  -H "Content-Type: application/json" -d '{"params": {"enable": false}}' | jq .
+  -H "Content-Type: application/json" -d '{"params": {"enable": false, "enable_night_mode": false}}' | jq .
 ```
 
 ## Firmware Upgrade (destructive — network down for minutes; confirm first)

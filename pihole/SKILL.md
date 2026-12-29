@@ -37,8 +37,9 @@ the caller isn't on that list, not an API error. Pi-hole itself answers `401`
   positive `timer` (seconds) unless the user explicitly wants it disabled
   indefinitely — warn them either way. `0`,
   a negative value, `null` or no `timer` means no timer (indefinite); check
-  the `timer` in the response. The timer doesn't survive a Pi-hole restart
-  (blocking then stays off), so re-check the state if one happened.
+  the `timer` in the response. The timer doesn't survive a Pi-hole restart,
+  and which state blocking is left in depends on the version (api-reference),
+  so re-check the state if one happened.
 - Changes to DNS filtering and configuration (allow/deny lists, adlists,
   groups, clients, any write under `/config`, `POST /teleporter`) change
   name resolution for the whole network: read the current entries first and
@@ -51,7 +52,7 @@ the caller isn't on that list, not an API error. Pi-hole itself answers `401`
   select only the settings involved.
 - Confirm these even when the user asked for them, naming the effect: a
   gravity update (it can take a while) and `POST /action/restartdns` (it
-  interrupts resolution and drops a pending blocking timer).
+  interrupts resolution and ends a pending blocking timer).
 - Any other request that changes state (any method but `GET`) runs without
   asking again when the user asked for it with the target settled, including
   deletions (`POST /action/flush/*` deletes the logs or the network table
@@ -60,13 +61,13 @@ the caller isn't on that list, not an API error. Pi-hole itself answers `401`
 - `GET /auth/app` and `GET /auth/totp` create credentials (an application
   password, a 2FA secret): don't call them; the user sets them up.
 - The set of block adlists and exact / regex allow rules is synced from files
-  in the local-home-services repository (`dns-server/config/adlists.list`,
-  `whitelist.txt`, `whitelist-regex.txt`) at startup and monthly: after the
-  next successful sync, block adlists and allow rules added through the API
-  are gone and listed ones deleted through it are back. Changes to `enabled`
-  or groups of a listed entry stay, except on lists whose URL in
-  `adlists.list` has a `{YYYYMM}` placeholder (re-added as a new list every
-  month). For these synced entries, API changes are temporary — tell the
+  in the local-home-services repository (`services/dns-server/config/`:
+  `adlists.list`, `whitelist.txt`, `whitelist-regex.txt`) at startup and
+  monthly: after the next successful sync, block adlists and allow rules added
+  through the API are gone and listed ones deleted through it are back.
+  Changes to `enabled` or groups of a listed entry stay, except on lists whose
+  URL in `adlists.list` has a `{YYYYMM}` placeholder (re-added as a new list
+  every month). For these synced entries, API changes are temporary — tell the
   user; lasting ones need the files changed. Deny rules and allow adlists
   aren't synced, so API changes to them last.
 - Send requests as commands.md does, with `curl -sSf` under

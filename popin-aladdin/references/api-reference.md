@@ -4,8 +4,9 @@ Base URL: `https://popin-aladdin.msageha.net/api`
 FastAPI wrapper (popin-aladdin-api) around the popIn Aladdin (ceiling-light
 projector, UPnP friendly name `Aladdin 2`). Requests to this instance don't
 need any authentication header/cookie; the reverse proxy admits only
-allowlisted LAN client IPs and rejects requests whose `Origin` header names
-another site (`403` otherwise). Interactive docs:
+allowlisted LAN client IPs and rejects a request that has an `Origin` header
+other than `https://popin-aladdin.msageha.net`, `null` included (`403`).
+Interactive docs:
 `https://popin-aladdin.msageha.net/docs`.
 
 This file holds what the OpenAPI document doesn't say: errors, what each
@@ -41,7 +42,7 @@ The OpenAPI document lists only `200` / `422`; the server also returns:
 | Status | Meaning                                                                                                                                            |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 400    | `confirm: true` missing on a `/soap` action that can change state, or on `/power/off`                                                              |
-| 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                        |
+| 403    | Reverse proxy rejected the caller's IP or its `Origin` header (nginx HTML page, not JSON)                                                          |
 | 422    | Request body validation (unknown button / mode / package name, volume out of range, URI without scheme, …)                                         |
 | 502    | Device returned a SOAP fault or an unexpected answer — body has `detail`; for SOAP faults also `fault_code` (SOAP faultcode) and `upnp_error_code` |
 | 504    | Unit unreachable on the LAN (connection refused / timeout — DLNA endpoints while the projector isn't running), or no UDP reply in time             |

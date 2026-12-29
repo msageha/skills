@@ -1,6 +1,6 @@
 ---
 name: daikin
-description: "Daikin MCK706A-W humidifying air purifier management. Use when: user asks about room air quality (temperature, humidity, PM2.5 / dust / odor levels), the purifier's power / humidify / course / fan speed / humidity setting, maintenance signs (water supply, filters), or wants to turn the purifier on/off or change its course. Controls the unit via the daikin-mck706a-api REST wrapper."
+description: "Daikin MCK706A-W humidifying air purifier management. Use when: user asks about room air quality (temperature, humidity, PM2.5 / dust / odor levels), now or over the last hours or days, the purifier's power / humidify / course / fan speed / humidity setting, maintenance signs (water supply, filters), or wants to turn the purifier on/off or change its course. Controls the unit via the daikin-mck706a-api REST wrapper."
 metadata:
   openclaw:
     emoji: "🌀"
@@ -15,9 +15,10 @@ metadata:
 Base URL: `https://daikin.msageha.net/api` (FastAPI wrapper around the Daikin
 MCK706A-W local `dsiot` API). Requests to this instance don't need any
 authentication header/cookie; the server talks to the unit directly. The
-reverse proxy only admits allowlisted LAN client IPs, and rejects requests
-whose `Origin` header names another site — a `403` with an nginx HTML page
-means one of these, not an API error.
+reverse proxy only admits allowlisted LAN client IPs, and rejects a request
+that has an `Origin` header other than `https://daikin.msageha.net` (`null`
+included) — a `403` with an nginx HTML page means one of these, not an API
+error.
 
 ## Key facts
 
@@ -75,6 +76,10 @@ means one of these, not an API error.
   a supported value of the right byte length, read its `pv` back). Don't
   write to the unit to find out what a property does: explore with
   `GET /tree` and `POST /read`, and write only a change the user asked for.
+- For a change over time use `GET /history` (temperature, humidity and the
+  three levels, up to 30 days, read from Prometheus), not repeated reads of
+  `/status`. Its values are averages over 5 minutes or more, so a level can be
+  fractional.
 - `POST /read` and `GET /tree` are read-only and safe; `POST /read` returns
   per-address dsiot errors inside a 200, so check each `rsc`.
 - Send requests as commands.md does, with `curl -sSf` under
@@ -99,23 +104,25 @@ means one of these, not an API error.
   returned an error or an undecodable value (`detail` + dsiot `rsc`, `null`
   unless the unit sent one; `200x` is success; a write may already have
   taken effect — re-read state before retrying), `504` unit unreachable on
-  the LAN.
+  the LAN. On `/history`, `404` / `502` / `504` are about Prometheus, not the
+  unit.
 
 ## Core operations
 
-| Task                                                                | Endpoint                 |
-| ------------------------------------------------------------------- | ------------------------ |
-| Air & unit state (power/humidify/course/fan/humidity/sensors/signs) | `GET /status`            |
-| Turn purifier on/off                                                | `POST /power`            |
-| Humidify + purify / purify only                                     | `POST /humidify`         |
-| Change course                                                       | `POST /course`           |
-| Set manual fan speed                                                | `POST /fan-speed`        |
-| Set humidity target                                                 | `POST /humidity-setting` |
-| Device info (name/device_type/mac/firmware/Wi-Fi SSID & RSSI/led)   | `GET /info`              |
-| Full decoded property tree (sensor exploration)                     | `GET /tree`              |
-| Raw dsiot read (escape hatch)                                       | `POST /read`             |
-| Raw dsiot write (escape hatch, destructive)                         | `POST /write`            |
-| Server health                                                       | `GET /health`            |
+| Task                                                                | Endpoint                             |
+| ------------------------------------------------------------------- | ------------------------------------ |
+| Air & unit state (power/humidify/course/fan/humidity/sensors/signs) | `GET /status`                        |
+| Temperature / humidity / air quality over time                      | `GET /history?range={6h,24h,7d,30d}` |
+| Turn purifier on/off                                                | `POST /power`                        |
+| Humidify + purify / purify only                                     | `POST /humidify`                     |
+| Change course                                                       | `POST /course`                       |
+| Set manual fan speed                                                | `POST /fan-speed`                    |
+| Set humidity target                                                 | `POST /humidity-setting`             |
+| Device info (name/device_type/mac/firmware/Wi-Fi SSID & RSSI/led)   | `GET /info`                          |
+| Full decoded property tree (sensor exploration)                     | `GET /tree`                          |
+| Raw dsiot read (escape hatch)                                       | `POST /read`                         |
+| Raw dsiot write (escape hatch, destructive)                         | `POST /write`                        |
+| Server health                                                       | `GET /health`                        |
 
 Errors, behavior the OpenAPI document doesn't describe, and how to look up an
 endpoint's request/response schema in it: see

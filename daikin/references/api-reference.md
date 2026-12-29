@@ -4,8 +4,9 @@ Base URL: `https://daikin.msageha.net/api`
 FastAPI wrapper (daikin-mck706a-api) around the Daikin MCK706A-W air purifier's
 local `dsiot` API (`POST /dsiot/multireq` on the unit). Requests to this
 instance don't need any authentication header/cookie; the reverse proxy admits
-only allowlisted LAN client IPs and rejects requests whose `Origin` header
-names another site (`403` otherwise). Interactive docs:
+only allowlisted LAN client IPs and rejects a request that has an `Origin`
+header other than `https://daikin.msageha.net`, `null` included (`403`).
+Interactive docs:
 `https://daikin.msageha.net/docs`.
 
 This file holds what the OpenAPI document doesn't say: errors, how to find
@@ -39,13 +40,14 @@ instead.
 
 ## Errors
 
-The OpenAPI document lists only `200` / `422`; the server also returns:
+The OpenAPI document lists only `200` / `422` (and `404` on `/history`); the
+server also returns:
 
 | Status | Meaning                                                                                                                                                                                                                           |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 403    | Reverse proxy rejected the caller's IP or a cross-site `Origin` (nginx HTML page, not JSON)                                                                                                                                       |
+| 403    | Reverse proxy rejected the caller's IP or its `Origin` header (nginx HTML page, not JSON)                                                                                                                                         |
 | 409    | Value the unit doesn't accept: for `/course`, `/fan-speed` and `/humidity-setting`, not in the write target's `choices` in `/status`; for `/humidify`, a changeover the unit lacks (`DaikinUnsupportedError`); nothing is written |
-| 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value)                                                                                                                            |
+| 422    | Request validation error (missing or `false` `confirm`, invalid dsiot address/hex, unknown enum value, unknown field in the body)                                                                                                 |
 | 502    | Unit returned an error or a value the server can't decode — body has `detail` and dsiot `rsc` (`null` unless the unit sent one; `200x` = success, `2004` on successful writes; `4000` bad parameter, `4041` no such address)      |
 | 504    | Unit unreachable on the LAN (`DaikinConnectionError`)                                                                                                                                                                             |
 
@@ -56,6 +58,12 @@ The control endpoints echo the value set (`{"power": true}`,
 `{"humidity_setting": "standard"}`); a 200 means the unit accepted the write.
 `GET /health` returns `{"status": "ok", "host": <unit URL>}` without touching
 the unit.
+
+## History
+
+`GET /history` reads the Prometheus that scrapes `GET /metrics`, not the unit:
+`502` means that it failed or returned an incomplete result, `504` that it is
+unreachable.
 
 ## Values the unit accepts
 

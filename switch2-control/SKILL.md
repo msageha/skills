@@ -14,7 +14,7 @@ metadata:
 
 LAN 内の VM で動く switch2-controller-api (Bluetooth で Pro Controller を模す REST API) を通じて、Nintendo Switch 2 にボタンとスティックの入力を送る。
 
-Base URL: `https://switch2-controller.msageha.net/api` (認証は無い)。reverse proxy は許可した LAN の端末の IP からの接続だけを通し、`Origin` が別のサイトを指す要求を断る。nginx の HTML の `403` はこれによるもので、API のエラーではない。
+Base URL: `https://switch2-controller.msageha.net/api` (認証は無い)。reverse proxy は許可した LAN の端末の IP からの接続だけを通し、`Origin` が付いていれば `https://switch2-controller.msageha.net` と一致する要求だけを通す (`null` も断る)。nginx の HTML の `403` はこれによるもので、API のエラーではない。
 
 ## 要点
 
@@ -22,7 +22,7 @@ Base URL: `https://switch2-controller.msageha.net/api` (認証は無い)。rever
 - 接続状態は `GET /status` で判定する。`state` が `connected` のときだけ入力を受け付け、ほかの状態では入力系 (`/clear` を除く) が `409` を返す。`mode` は API が保とうとしている接続 (`reconnect` / `pairing` / `stopped`)、`switch_address` は再接続の対象の Switch で、どちらも今の接続の状態ではない。各値の意味は OpenAPI 文書にある (api-reference)。
 - 接続状態を聞かれただけなら、`GET /status` で観測した状態を答え、何も変えない。
 - `mode` が `reconnect` なら、接続が切れても API が自動で接続し直す。接続の復旧を頼まれたときか、頼まれた入力に要るのに `connected` でないときは、`mode` で分ける。
-  - `reconnect`: まず 60 秒ほどおいて `/status` を読み直し、その時点の `state`・`mode`・`bluetooth.switch_bonded` で決める (`POST /reconnect` は接続の試みと待ち受けを作り直すので、進んでいる復旧を中断しうる)。`state` が `initializing`・`reconnecting` (API から接続している最中) か、`switch_bonded` が `false` で `connecting` (Switch 2 から接続してくるのを待つ正常な状態) なら、送らずに待つ。`disconnected`・`crashed` か、`switch_bonded` が `true` で `connecting` のままなら `POST /reconnect` を送り、15〜60 秒おいて確かめる。`409` が返ったら `/status` を読み直す。読み直した `mode` が `reconnect` でなくなっていたら、下の `pairing` / `stopped` に従う。復旧しなければ api-reference のトラブルシューティングに従う。
+  - `reconnect`: まず 60 秒ほどおいて `/status` を読み直し、その時点の `state`・`mode`・`bluetooth.switch_bonded` で決める (`POST /reconnect` は接続の試みと待ち受けを作り直すので、進んでいる復旧を中断しうる)。`state` が `initializing`・`reconnecting` (API から接続している最中) か、`switch_bonded` が `false` で `connecting` (Switch 2 から接続してくるのを待つ正常な状態) なら、送らずに待つ。`disconnected`・`crashed` か、`switch_bonded` が `true` で `connecting` なら `POST /reconnect` を送り、15〜60 秒おいて確かめる。`switch_bonded` が `true` のときは、つながるまで `reconnecting` と `connecting` を繰り返し (Switch 2 のスリープ中もこれが正常)、Switch 2 が接続を受けない失敗が続くと、試行の間隔が 60 秒まで延びる。`/reconnect` は試行を作り直してその間隔を 10 秒に戻すが、Switch 2 を起こすことはできないので、1 回送ってもつながらなければ、続けて送らない。`409` が返ったら `/status` を読み直す。読み直した `mode` が `reconnect` でなくなっていたら、下の `pairing` / `stopped` に従う。復旧しなければ api-reference のトラブルシューティングに従う。
   - `pairing` / `stopped`: `POST /reconnect` はペアリングの待ち受けを取り消すか、ユーザーが止めた接続を再開するので、送る前にユーザーに確かめる。
 - Switch 2 のスリープはこの API からは解除できない。本体の電源ボタンなどで起こすよう人間に頼む (api-reference のトラブルシューティング)。ペアリングと再ペアリングも本体の画面操作が要るので、人間に依頼する。
 - `POST /pair` は今の接続を切り、電波の届く範囲の機器のペアリングを自動で承認して待ち受ける。最初に接続した機器が再接続の対象になる。ユーザーがペアリングを頼んだときだけ送り、手順は api-reference の「ペアリング」に従う。ペアリングを終えずにやめるときの後始末 (`POST /disconnect` で待ち受けを止める) も、その手順に従う。`/disconnect` が止めるのは Switch との接続と待ち受けで、API が動いている間、Bluetooth アダプタは近くの機器から見つけられ、そのペアリングを自動で承認し続ける。ほかの場面の `POST /disconnect` は、今の接続を切り、`/reconnect` か `/pair` を送るまで自動の再接続も止めるので、ユーザーが頼み、切れることを確かめたときだけ送る。
@@ -45,6 +45,7 @@ Base URL: `https://switch2-controller.msageha.net/api` (認証は無い)。rever
 | 再接続の対象の Switch へ接続し直す                                           | `POST /reconnect`  |
 | 新規ペアリングを待ち受ける (人間の操作が要る)                                | `POST /pair`       |
 | 切断し、自動の再接続も止める                                                 | `POST /disconnect` |
+| 再接続の試行・アダプタのリセットの回数 (つながらない原因の切り分け)          | `GET /metrics`     |
 | サーバーの生存 (Bluetooth には触れない)                                      | `GET /health`      |
 
 ボタン名は `a` `b` `x` `y` `l` `r` `zl` `zr` `plus` `minus` `home` `capture` `l3` `r3` (スティック押し込み) `up` `down` `left` `right` (十字キー)。マクロ内では大文字の別表記を使う。マクロの書式は OpenAPI 文書の `MacroRequest` (api-reference)、例は commands.md にある。
