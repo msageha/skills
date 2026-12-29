@@ -1,8 +1,9 @@
 # Pi-hole API Reference
 
 Base URL: `https://pihole.msageha.net/api`
-Pi-hole REST API v6 (docker image `pihole/pihole:2026.11.0`: core v6.6 /
-web v6.6.1 / FTL v6.9). Requests to this instance don't need any
+Pi-hole REST API v6. This file was checked against FTL v6.9 and v6.9.1 (docker
+images `pihole/pihole:2026.11.0` and `2026.12.0`); `GET /info/version` returns
+the running version. Requests to this instance don't need any
 authentication header/cookie; the reverse proxy admits only allowlisted LAN
 client IPs (`403` with an nginx HTML page otherwise). Requests Pi-hole judges
 cross-site (from `Sec-Fetch-Site` or `Origin`) get `401` `unauthorized` from
@@ -57,6 +58,11 @@ Blocking (`/dns/blocking`)
 - `POST` requires `blocking` (omitted → `400`). Only a positive `timer` sets a
   timer: `0`, a negative value, `null` or no `timer` means none, and clears a
   running one. The request applies to every client.
+- A restart (`POST /action/restartdns` included) while a timer runs: up to FTL
+  v6.9 the timer is lost and the state it was to end stays (blocking disabled
+  for a while stays off for good); from v6.9.1 the temporary state ends at the
+  restart and the one the timer would have switched to applies (blocking comes
+  back on early).
 
 Query log (`GET /queries`)
 
@@ -124,8 +130,8 @@ Actions
   Afterwards check each list's `status`; `gravity.last_update` in
   `/stats/summary` is the update time, not proof that DNS uses the new data
   (check the query log for that).
-- `POST /action/restartdns` stops resolution briefly and drops a pending
-  blocking timer, so its scheduled switch never happens.
+- `POST /action/restartdns` stops resolution briefly and ends a pending
+  blocking timer (see Blocking).
 - `POST /action/flush/logs` deletes the in-memory log and the last 24 h from
   the database; `POST /action/flush/network` deletes the network table. Both
   are irreversible.

@@ -61,6 +61,22 @@ curl -sSf "https://daikin.msageha.net/api/status" | jq '{
 }'
 ```
 
+## History
+
+```bash
+set -o pipefail
+# range: 6h, 24h (default), 7d, 30d. Each series is a list of {time (UTC), value (the average of the
+# 5 minutes up to it, or of the step when that is longer)}. missing is how many of the range's
+# points have no record: when it isn't 0, say so when reporting
+curl -sSf "https://daikin.msageha.net/api/history?range=24h" \
+  | jq 'def t: sub("\\.[0-9]+"; "") | fromdate;
+      (((.end | t) - (.start | t)) / .step_seconds + 1) as $all
+      | {start, end, step_seconds} + (to_entries | map(select(.value | type == "array")
+      | .value |= if length == 0 then "no record" else
+        {points: length, missing: ($all - length), min: (min_by(.value) | {value, time}), avg: (map(.value) | add / length),
+         max: (max_by(.value) | {value, time}), last: last.value} end) | from_entries)'
+```
+
 ## Power ON/OFF (purpose-built; when asked, no further confirmation)
 
 ```bash

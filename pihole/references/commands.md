@@ -43,8 +43,8 @@ while blocking is off.
 
 ```bash
 set -o pipefail
-# Disable for 60 seconds (re-enables when the timer runs out — unless Pi-hole
-# restarts meanwhile: the timer is lost and blocking stays off, so re-check later)
+# Disable for 60 seconds (re-enables when the timer runs out; if Pi-hole restarts
+# meanwhile, the timer is lost, and up to FTL v6.9 blocking then stays off: re-check later)
 curl -sSf -X POST "https://pihole.msageha.net/api/dns/blocking" \
   -H "Content-Type: application/json" \
   -d '{"blocking": false, "timer": 60}' | jq .
@@ -222,9 +222,9 @@ bad=$(jq -c '.lists[] | select(.enabled and ((.status | IN(1, 2) | not) or (.num
 [ -z "$bad" ] || { echo "gravity ran, but these lists failed:"; echo "$bad"; exit 1; }
 ```
 
-Restarting DNS interrupts name resolution for every client briefly and drops
-a pending blocking timer (the scheduled switch then never happens) — confirm with the user
-first, and re-check `GET /dns/blocking` afterwards.
+Restarting DNS interrupts name resolution for every client briefly and ends a
+pending blocking timer — confirm with the user first, and check which state
+blocking was left in with `GET /dns/blocking` afterwards.
 
 ```bash
 set -o pipefail

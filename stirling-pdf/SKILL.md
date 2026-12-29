@@ -12,7 +12,7 @@ metadata:
 
 # Stirling PDF
 
-Base URL: `https://pdf-tools.msageha.net/api/v1` (Stirling PDF v3.5.0).
+Base URL: `https://pdf-tools.msageha.net/api/v1`.
 File-processing endpoints accept `multipart/form-data` and return the processed
 file directly; `/analysis/*` and `/info/status` return JSON.
 

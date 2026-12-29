@@ -1,11 +1,12 @@
 # Stirling PDF API Reference
 
-Base URL: `https://pdf-tools.msageha.net/api/v1` (Stirling PDF v3.5.0; no
-`/api/v2` exists). All processing endpoints accept `multipart/form-data` and
-return the processed file as a binary response. Uploads are limited to 2000 MB
-per request (reverse proxy and server limit).
+Base URL: `https://pdf-tools.msageha.net/api/v1` (no `/api/v2` exists). All
+processing endpoints accept `multipart/form-data` and return the processed file
+as a binary response. Uploads are limited to 2000 MB per request (reverse proxy
+and server limit).
 
-This file holds what the OpenAPI document doesn't say or says misleadingly.
+This file holds what the OpenAPI document doesn't say or says misleadingly,
+as of Stirling PDF v3.6.2 (`GET /info/status` returns the running version).
 Read endpoint lists and field-level schemas from the OpenAPI document.
 
 ## Endpoints and request schemas
@@ -76,7 +77,7 @@ Page numbers and stamps
 
 - `POST /misc/add-page-numbers` selects pages with `pagesToNumber`;
   `pageNumbers` is accepted but ignored. `fontType` is marked required but
-  falls back to Helvetica.
+  falls back to the sans-serif one (`helvetica`).
 - `POST /misc/add-stamp`: `stampType=image` needs `stampImage`; a QR stamp's
   content (after placeholders such as `@date` are expanded) may be at most
   1000 UTF-8 bytes. `stampText` may start with `@` (`@page`, `@date`, …), so
@@ -120,7 +121,7 @@ Passwords (the user supplies them through a file; see SKILL.md)
 | `POST /analysis/page-count`            | `{ "pageCount": 1 }` — a JSON object, not a bare integer |
 | `POST /analysis/basic-info`            | `{ "pageCount": 1, "pdfVersion": 1.4, "fileSize": 254 }` |
 | `POST /analysis/document-properties`   | Title, author, creator, dates, etc.                      |
-| `GET /info/status`, `GET /info/health` | `{ "version": "3.5.0", "status": "UP" }`                 |
+| `GET /info/status`, `GET /info/health` | `{ "version": "<version>", "status": "UP" }`             |
 | `GET /info/uptime`                     | Plain text, not JSON (e.g. `0d 8h 56m 18s`)              |
 
 There is no PDF-compare endpoint in the API (the web UI's Compare tool isn't

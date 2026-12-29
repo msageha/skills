@@ -17,9 +17,9 @@ popIn Aladdin's local UPnP/DLNA MediaRenderer plus the proprietary control
 protocols the official app uses — popIn's own TCP protocol and the XGIMI GMSDK
 UDP protocol). Requests to this instance don't need any authentication
 header/cookie; the server talks to the unit directly. The reverse proxy only
-admits allowlisted LAN client IPs, and rejects requests whose `Origin` header
-names another site — a `403` with an nginx HTML page means one of these, not
-an API error.
+admits allowlisted LAN client IPs, and rejects a request that has an `Origin`
+header other than `https://popin-aladdin.msageha.net` (`null` included) — a
+`403` with an nginx HTML page means one of these, not an API error.
 
 ## Key facts
 

@@ -1,6 +1,6 @@
 ---
 name: deco
-description: "TP-Link Deco BE85 mesh router management. Use when: user asks about home network / Wi-Fi status, connected clients, mesh (Deco) nodes, toggling or reconfiguring Wi-Fi (incl. guest Wi-Fi), WAN/internet status, router system logs, firmware update check or upgrade, running or reading a speed test, the Deco LEDs, DHCP reservations, port forwarding, client blocking, or rebooting the Deco. Controls the router via the deco-be85-api REST wrapper."
+description: "TP-Link Deco BE85 mesh router management. Use when: user asks about home network / Wi-Fi status, connected clients, mesh (Deco) nodes, toggling or reconfiguring Wi-Fi (incl. guest Wi-Fi), WAN/internet status, router system logs, how traffic, CPU / memory, client count or connectivity changed over the last hours or days, firmware update check or upgrade, running or reading a speed test, the Deco LEDs, DHCP reservations, port forwarding, client blocking, or rebooting the Deco. Controls the router via the deco-be85-api REST wrapper."
 metadata:
   openclaw:
     emoji: "🛜"
@@ -16,9 +16,10 @@ Base URL: `https://deco-api.msageha.net/api` (FastAPI wrapper around the TP-Link
 Deco BE85 local APIs). `https://deco.msageha.net` is the router's own web UI, not
 this API. Requests to this instance don't need any authentication
 header/cookie — the server logs into the router itself with stored credentials.
-The reverse proxy only admits allowlisted LAN client IPs, and rejects requests
-whose `Origin` header names another site — a `403` with an nginx HTML page
-means one of these, not an API error.
+The reverse proxy only admits allowlisted LAN client IPs, and rejects a request
+that has an `Origin` header other than `https://deco-api.msageha.net` (`null`
+included) — a `403` with an nginx HTML page means one of these, not an API
+error.
 
 ## Key facts
 
@@ -57,7 +58,10 @@ means one of these, not an API error.
   optional, but the body is required: `{}` reads every level, page 0, 100
   entries per page). It is a `POST` because it first builds a log snapshot on
   the router (`feedback_log` `build`); that changes no settings, so call it
-  when the user asks for the log.
+  when the user asks for the log. Pages start at the oldest line: the newest
+  ones are on the last page (commands.md).
+- For a change over time use `GET /history` (up to 30 days, read from
+  Prometheus), not repeated reads of the current values.
 - `POST /luci/<module>/<form>/<operation>` and
   `POST /app/<controller>/<form>/<operation>` expose the operations
   catalogued from the firmware (≈540, excluding file transfer and reads
@@ -88,7 +92,7 @@ means one of these, not an API error.
   and VPN. Guest settings are per band: change and read back every band the
   request covers. Open only the ports and hosts the use needs.
 - DHCP reservations come from a device inventory:
-  `dns-server/inventory/hosts.txt` in the `msageha/local-home-services`
+  `sites/home/dns-server/hosts.txt` in the `msageha/local-home-services`
   repository (one device per line: `name type ip mac`; format in its header
   comment). Running `mise run sync:deco-dhcp` there sets the Deco reservations
   to match it: reservations missing from it are removed (those added in the
@@ -106,7 +110,8 @@ means one of these, not an API error.
   clone, name the columns to change and ask for the current line), or, when
   the inventory already holds the wanted state, say that applying it takes
   effect; how to apply it (DNS first, then the sync, on the host running the
-  services) is in that repository's `dns-server/README.md` (section 機器の台帳).
+  services) is in that repository's `services/dns-server/README.md` (section
+  機器の台帳).
   Write through the API only if the user still wants a change that the next
   successful sync undoes (confirming it as above).
 - Any other write the user asked for, with its target settled, runs without
@@ -136,12 +141,14 @@ means one of these, not an API error.
   `POST /app/wireless/wlan/read` for the guest-only `access_duration` /
   `bandwidth_limit`, the form's `read` / `getlist` for `/luci/...` and
   `/app/...` writes). A TMP write can take a moment to apply.
-- Errors: `400` `confirm: false`, `401` router auth failure (a rejected TMP
-  login persists until the server restarts with fixed credentials), `404` nothing
-  to reboot / no guest band to toggle, `413` `params` too large for one TMP
+- Errors: `400` `confirm: false`, `401` router auth failure (once the router
+  has rejected the credentials the server stops trying, so repeating the
+  request doesn't help: tell the user; api-reference says what clears it),
+  `404` nothing to reboot / no guest band to toggle / no Prometheus configured
+  (`/history`), `413` `params` too large for one TMP
   packet, `422` request validation (missing `confirm`, unknown field, bad
   enum), `502` router-side error (`detail` + `error_code`), `504` router
-  unreachable.
+  unreachable (on `/history` both are about Prometheus, not the router).
 
 ## Core operations
 
@@ -158,8 +165,9 @@ means one of these, not an API error.
 | WAN / internet / LAN / IPv6 status                                                      | `GET /network/wan`, `/network/internet`, `/network/lan`, `/network/ipv6`                    |
 | WAN details (port mode / DHCP dial / IGMP / fast xmit / VLAN / DDNS / MAC clone)        | `GET /network/{wan-mode,dhcp-dial,igmp,fast-xmit,vlan,ddns,mac-clone}`                      |
 | CPU / memory usage                                                                      | `GET /network/performance`                                                                  |
+| History (connectivity, nodes, clients, CPU / memory, traffic, speed tests)              | `GET /history?range={6h,24h,7d,30d}`                                                        |
 | Router mode / time settings / last speed test                                           | `GET /device/mode`, `/device/time`, `/device/speedtest`                                     |
-| Run a speed test                                                                        | `POST /luci/device/speedtest/write`, then poll `GET /device/speedtest`                      |
+| Run a speed test (uses the line's bandwidth for about a minute)                         | `POST /device/speedtest`, then poll `GET /device/speedtest`                                 |
 | TP-Link cloud binding / ID login state                                                  | `GET /cloud/device-info`, `/cloud/login-status`                                             |
 | System log / firmware update check                                                      | `POST /system/log`, `GET /system/firmware`                                                  |
 | Firmware upgrade (destructive)                                                          | `GET /system/firmware` → `/luci/cloud/firmware/download` → `firmware_status/{read,upgrade}` |

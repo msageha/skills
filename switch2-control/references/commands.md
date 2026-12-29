@@ -9,6 +9,9 @@
 ```bash
 set -o pipefail
 curl -sSf "https://switch2-controller.msageha.net/api/status" | jq '{state, mode, error, switch_address, player, pending_input_seconds, input_epoch, bluetooth}'
+
+# つながらないとき: 再接続の試行の結果と、アダプタのリセットの回数 (API の起動から)
+curl -sSf "https://switch2-controller.msageha.net/api/metrics" | grep -E '^switch2_controller_(reconnect_attempts|adapter_resets|adapter_unavailable|crashes)_total'
 ```
 
 ## 再接続
